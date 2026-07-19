@@ -50,9 +50,9 @@ jobs:
             spec-fixture: 'petstore-oas31-single-file.json'
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.0
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
