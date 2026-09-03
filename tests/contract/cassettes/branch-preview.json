@@ -1,0 +1,213 @@
+{
+  "interactions": [
+    {
+      "body": "{\"consumerType\":\"service_account\",\"data\":{\"user\":{\"id\":2002,\"roles\":[\"admin\"]}},\"identity\":{\"domain\":\"jared-demo\",\"team\":1001}}",
+      "key": "GET https://iapub.postman.co/api/sessions/current",
+      "requestQuery": "",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"message\":\"Squad feature is not available\"}",
+      "key": "proxy:ums GET /api/teams/1001/squads?settings=true&userRoles=true",
+      "repeatLast": true,
+      "requestQuery": "settings=true&userRoles=true",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 400
+    },
+    {
+      "body": "{\"data\":null}",
+      "key": "proxy:workspaces GET /workspaces/filesystem?path=%2F&repo=https%3A%2F%2Fexample.invalid%2Fcassette-org%2Fcassette-repo",
+      "requestQuery": "path=%2F&repo=https%3A%2F%2Fexample.invalid%2Fcassette-org%2Fcassette-repo",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":{\"id\":\"cassette-workspace-1\",\"visibilityStatus\":\"team\"}}",
+      "key": "proxy:workspaces GET /workspaces/cassette-workspace-1",
+      "requestQuery": "",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":[],\"meta\":{\"cursor\":{\"next\":\"\"}}}",
+      "key": "proxy:specification GET /specifications?containerId=cassette-workspace-1&containerType=workspace",
+      "requestQuery": "containerId=cassette-workspace-1&containerType=workspace",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":{\"id\":\"cassette-specification-1\"}}",
+      "key": "proxy:specification POST /specifications?containerId=cassette-workspace-1&containerType=workspace #body-sha256=56d05ca20d2a84cc508201222c1ebc6566c5a0c9449f06f354de3a64039cd923",
+      "requestBodySha256": "56d05ca20d2a84cc508201222c1ebc6566c5a0c9449f06f354de3a64039cd923",
+      "requestQuery": "containerId=cassette-workspace-1&containerType=workspace",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":[{\"id\":\"cassette-specification-1\",\"name\":\"contract-payments @feature-payments-5958a6\"}],\"meta\":{\"cursor\":{\"next\":\"\"}}}",
+      "key": "proxy:specification GET /specifications?containerId=cassette-workspace-1&containerType=workspace",
+      "requestQuery": "containerId=cassette-workspace-1&containerType=workspace",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":[{\"id\":\"cassette-specification-1\",\"name\":\"contract-payments @feature-payments-5958a6\"}],\"meta\":{\"cursor\":{\"next\":\"\"}}}",
+      "key": "proxy:specification GET /specifications?containerId=cassette-workspace-1&containerType=workspace",
+      "requestQuery": "containerId=cassette-workspace-1&containerType=workspace",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":[{\"id\":\"cassette-specification-1\",\"name\":\"contract-payments @feature-payments-5958a6\"}],\"meta\":{\"cursor\":{\"next\":\"\"}}}",
+      "key": "proxy:specification GET /specifications?containerId=cassette-workspace-1&containerType=workspace",
+      "requestQuery": "containerId=cassette-workspace-1&containerType=workspace",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":{\"id\":\"cassette-specification-1\",\"name\":\"contract-payments @feature-payments-5958a6\"}}",
+      "key": "proxy:specification GET /specifications/cassette-specification-1",
+      "requestQuery": "",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":{\"info\":{\"_postman_id\":\"f4305012-8f69-592f-8f4c-9f6e6bce4731\",\"name\":\"contract-payments @feature-payments-5958a6\"}},\"model_id\":\"f4305012-8f69-592f-8f4c-9f6e6bce4731\"}",
+      "key": "proxy:sync POST /collection/import?format=2.1.0&workspace=cassette-workspace-1 #body-sha256=28f33a24a5c62b37aacb961967cead0bc239e7170bdde5fe024228472b9ab657",
+      "requestBodySha256": "28f33a24a5c62b37aacb961967cead0bc239e7170bdde5fe024228472b9ab657",
+      "requestQuery": "format=2.1.0&workspace=cassette-workspace-1",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":{\"info\":{\"_postman_id\":\"075b0807-071a-57ef-a2e7-204c57c4ee25\",\"name\":\"[Smoke] contract-payments @feature-payments-5958a6\"}},\"model_id\":\"075b0807-071a-57ef-a2e7-204c57c4ee25\"}",
+      "key": "proxy:sync POST /collection/import?format=2.1.0&workspace=cassette-workspace-1 #body-sha256=ef8bccbf91a85ff73b4fcd15343ce8b58e91f229c1870c85bca98e0249da1d35",
+      "requestBodySha256": "ef8bccbf91a85ff73b4fcd15343ce8b58e91f229c1870c85bca98e0249da1d35",
+      "requestQuery": "format=2.1.0&workspace=cassette-workspace-1",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":{\"info\":{\"_postman_id\":\"3745353f-0109-5367-b1c6-4101ec1b4523\",\"name\":\"[Contract] contract-payments @feature-payments-5958a6\"}},\"model_id\":\"3745353f-0109-5367-b1c6-4101ec1b4523\"}",
+      "key": "proxy:sync POST /collection/import?format=2.1.0&workspace=cassette-workspace-1 #body-sha256=51feb97e549e448aa330fb9cbc3c3ada4ee557f6ecea8072dd0f814b00143baf",
+      "requestBodySha256": "51feb97e549e448aa330fb9cbc3c3ada4ee557f6ecea8072dd0f814b00143baf",
+      "requestQuery": "format=2.1.0&workspace=cassette-workspace-1",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":[{\"description\":\"x-pm-onboarding: {\\\"repo\\\":\\\"https://example.invalid/cassette-org/cassette-repo\\\",\\\"rawBranch\\\":\\\"feature/payments\\\",\\\"sanitizedBranch\\\":\\\"feature-payments\\\",\\\"role\\\":\\\"preview\\\",\\\"headSha\\\":\\\"1111111111111111111111111111111111111111\\\"}\\nx-pm-onboarding-content-receipt: {\\\"schemaVersion\\\":1,\\\"algorithm\\\":\\\"sha256\\\",\\\"digest\\\":\\\"dacf67b76d59722329a793ad6074288aca2eb117c8edabbd0090b04ec8967ab0\\\"}\",\"id\":\"2001-f4305012-8f69-592f-8f4c-9f6e6bce4731\",\"name\":\"contract-payments @feature-payments-5958a6\"},{\"description\":\"x-pm-onboarding: {\\\"repo\\\":\\\"https://example.invalid/cassette-org/cassette-repo\\\",\\\"rawBranch\\\":\\\"feature/payments\\\",\\\"sanitizedBranch\\\":\\\"feature-payments\\\",\\\"role\\\":\\\"preview\\\",\\\"headSha\\\":\\\"1111111111111111111111111111111111111111\\\"}\\nx-pm-onboarding-content-receipt: {\\\"schemaVersion\\\":1,\\\"algorithm\\\":\\\"sha256\\\",\\\"digest\\\":\\\"a36b6acb973601ba0c32e77f846835edb033260dc7f6ac6002c69b9d40a52011\\\"}\",\"id\":\"2001-075b0807-071a-57ef-a2e7-204c57c4ee25\",\"name\":\"[Smoke] contract-payments @feature-payments-5958a6\"},{\"description\":\"x-pm-onboarding: {\\\"repo\\\":\\\"https://example.invalid/cassette-org/cassette-repo\\\",\\\"rawBranch\\\":\\\"feature/payments\\\",\\\"sanitizedBranch\\\":\\\"feature-payments\\\",\\\"role\\\":\\\"preview\\\",\\\"headSha\\\":\\\"1111111111111111111111111111111111111111\\\"}\\nx-pm-onboarding-content-receipt: {\\\"schemaVersion\\\":1,\\\"algorithm\\\":\\\"sha256\\\",\\\"digest\\\":\\\"da84b8bafbc080a163c79253f8b6724753b4d36c1a4956ab1ff29ea82b2828a5\\\"}\",\"id\":\"2001-3745353f-0109-5367-b1c6-4101ec1b4523\",\"name\":\"[Contract] contract-payments @feature-payments-5958a6\"}],\"meta\":{\"pagination\":{\"nextPage\":\"\"}}}",
+      "key": "proxy:collection GET /v3/collections/?workspace=cassette-workspace-1",
+      "requestQuery": "workspace=cassette-workspace-1",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"entities\":[{\"data\":{\"description\":\"x-pm-onboarding: {\\\"repo\\\":\\\"https://example.invalid/cassette-org/cassette-repo\\\",\\\"rawBranch\\\":\\\"feature/payments\\\",\\\"sanitizedBranch\\\":\\\"feature-payments\\\",\\\"role\\\":\\\"preview\\\",\\\"headSha\\\":\\\"1111111111111111111111111111111111111111\\\"}\\nx-pm-onboarding-content-receipt: {\\\"schemaVersion\\\":1,\\\"algorithm\\\":\\\"sha256\\\",\\\"digest\\\":\\\"dacf67b76d59722329a793ad6074288aca2eb117c8edabbd0090b04ec8967ab0\\\"}\",\"name\":\"contract-payments @feature-payments-5958a6\",\"uid\":\"2001-f4305012-8f69-592f-8f4c-9f6e6bce4731\"},\"revision\":1}]}",
+      "key": "GET https://bifrost-premium-https-v4.gw.postman.com/collection/2001-f4305012-8f69-592f-8f4c-9f6e6bce4731/sync?exclude=response%2Crequest&favorite=true&since_id=0",
+      "requestQuery": "exclude=response%2Crequest&favorite=true&since_id=0",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"entities\":[{\"data\":{\"description\":\"x-pm-onboarding: {\\\"repo\\\":\\\"https://example.invalid/cassette-org/cassette-repo\\\",\\\"rawBranch\\\":\\\"feature/payments\\\",\\\"sanitizedBranch\\\":\\\"feature-payments\\\",\\\"role\\\":\\\"preview\\\",\\\"headSha\\\":\\\"1111111111111111111111111111111111111111\\\"}\\nx-pm-onboarding-content-receipt: {\\\"schemaVersion\\\":1,\\\"algorithm\\\":\\\"sha256\\\",\\\"digest\\\":\\\"a36b6acb973601ba0c32e77f846835edb033260dc7f6ac6002c69b9d40a52011\\\"}\",\"name\":\"[Smoke] contract-payments @feature-payments-5958a6\",\"uid\":\"2001-075b0807-071a-57ef-a2e7-204c57c4ee25\"},\"revision\":1}]}",
+      "key": "GET https://bifrost-premium-https-v4.gw.postman.com/collection/2001-075b0807-071a-57ef-a2e7-204c57c4ee25/sync?exclude=response%2Crequest&favorite=true&since_id=0",
+      "requestQuery": "exclude=response%2Crequest&favorite=true&since_id=0",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"entities\":[{\"data\":{\"description\":\"x-pm-onboarding: {\\\"repo\\\":\\\"https://example.invalid/cassette-org/cassette-repo\\\",\\\"rawBranch\\\":\\\"feature/payments\\\",\\\"sanitizedBranch\\\":\\\"feature-payments\\\",\\\"role\\\":\\\"preview\\\",\\\"headSha\\\":\\\"1111111111111111111111111111111111111111\\\"}\\nx-pm-onboarding-content-receipt: {\\\"schemaVersion\\\":1,\\\"algorithm\\\":\\\"sha256\\\",\\\"digest\\\":\\\"da84b8bafbc080a163c79253f8b6724753b4d36c1a4956ab1ff29ea82b2828a5\\\"}\",\"name\":\"[Contract] contract-payments @feature-payments-5958a6\",\"uid\":\"2001-3745353f-0109-5367-b1c6-4101ec1b4523\"},\"revision\":1}]}",
+      "key": "GET https://bifrost-premium-https-v4.gw.postman.com/collection/2001-3745353f-0109-5367-b1c6-4101ec1b4523/sync?exclude=response%2Crequest&favorite=true&since_id=0",
+      "requestQuery": "exclude=response%2Crequest&favorite=true&since_id=0",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":{\"updated\":3}}",
+      "key": "proxy:specification PUT /specifications/cassette-specification-1/collections #body-sha256=874ca98dbb2d828dad8741e57f00637ab9c5ca2ca5f69b2f6d0132733fdcde45",
+      "requestBodySha256": "874ca98dbb2d828dad8741e57f00637ab9c5ca2ca5f69b2f6d0132733fdcde45",
+      "requestQuery": "",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"data\":[{\"collection\":\"2001-f4305012-8f69-592f-8f4c-9f6e6bce4731\",\"options\":{\"folderStrategy\":\"Paths\",\"parametersResolution\":\"Example\",\"requestNameSource\":\"Fallback\"},\"state\":\"in-sync\",\"syncOptions\":{\"syncExamples\":true}},{\"collection\":\"2001-075b0807-071a-57ef-a2e7-204c57c4ee25\",\"options\":{\"folderStrategy\":\"Paths\",\"parametersResolution\":\"Example\",\"requestNameSource\":\"Fallback\"},\"state\":\"in-sync\",\"syncOptions\":{\"syncExamples\":true}},{\"collection\":\"2001-3745353f-0109-5367-b1c6-4101ec1b4523\",\"options\":{\"folderStrategy\":\"Paths\",\"parametersResolution\":\"Example\",\"requestNameSource\":\"Fallback\"},\"state\":\"in-sync\",\"syncOptions\":{\"syncExamples\":true}}],\"meta\":{\"cursor\":{\"next\":\"\"}}}",
+      "key": "proxy:specification GET /specifications/cassette-specification-1/collections?fields=syncOptions%2Coptions",
+      "requestQuery": "fields=syncOptions%2Coptions",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"tags\":[{\"slug\":\"generated-smoke\"}]}",
+      "key": "proxy:tagging PUT /v1/tags/collections/2001-f4305012-8f69-592f-8f4c-9f6e6bce4731 #body-sha256=344b3eca6629df409d5da0423dea6cbd505c3286b244aae9cff2f7f71e022a5c",
+      "requestBodySha256": "344b3eca6629df409d5da0423dea6cbd505c3286b244aae9cff2f7f71e022a5c",
+      "requestQuery": "",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"tags\":[{\"slug\":\"generated-smoke\"}]}",
+      "key": "proxy:tagging PUT /v1/tags/collections/2001-075b0807-071a-57ef-a2e7-204c57c4ee25 #body-sha256=58c5199f2da151f321f8bc7b43b0db2a88d1a122e0a37996d86fc5836f98bc81",
+      "requestBodySha256": "58c5199f2da151f321f8bc7b43b0db2a88d1a122e0a37996d86fc5836f98bc81",
+      "requestQuery": "",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    },
+    {
+      "body": "{\"tags\":[{\"slug\":\"generated-smoke\"}]}",
+      "key": "proxy:tagging PUT /v1/tags/collections/2001-3745353f-0109-5367-b1c6-4101ec1b4523 #body-sha256=512fbbf5d73937971993f0253221fb9c2fde80d7ee0056e249c0c4ede9a7c6f4",
+      "requestBodySha256": "512fbbf5d73937971993f0253221fb9c2fde80d7ee0056e249c0c4ede9a7c6f4",
+      "requestQuery": "",
+      "responseHeaders": {
+        "content-type": "text/plain;charset=UTF-8"
+      },
+      "status": 200
+    }
+  ],
+  "recordedAt": "2000-01-01T00:00:00.000Z",
+  "version": 2
+}

@@ -1,4 +1,4 @@
-import type { HttpError } from '../http-error.js';
+import type { HttpError } from '@postman-cs/automation-core';
 import type { SecretMasker } from '../secrets.js';
 
 export interface ErrorAdviceContext {
@@ -17,6 +17,24 @@ export const WORKSPACE_PERSONAL_ONLY_ADVICE =
   'Workspace creation failed: This may be an Org-mode account that requires a workspace-team-id input. ' +
   'The Postman API does not allow creating team workspaces at the organization level. ' +
   'Use the workspace-team-id input to specify which sub-team should own this workspace.';
+
+/**
+ * Pre-create failure for indeterminate org sub-team (squad) discovery. Raised
+ * when the squads read did not return a usable list AND did not return the
+ * recognized non-org sentinel, so whether the account is org-mode is unknown.
+ * Guessing "not org-mode" is what produced the late, misleading 403 on
+ * PUT /workspaces/:id/visibility after a workspace had already been created.
+ */
+export function squadDiscoveryUnavailableAdvice(observedStatus: number | string): string {
+  return (
+    `Cannot determine whether this is an Org-mode account: the Postman sub-team (squad) list could not be read (observed UMS status ${observedStatus}). ` +
+    'Creating a workspace without that answer risks a personal-only workspace that org accounts reject with 403 on the visibility change. ' +
+    'Set the workspace-team-id input to the numeric id of the sub-team that should own this workspace ' +
+    '(GitHub Actions: workspace-team-id; env: POSTMAN_WORKSPACE_TEAM_ID; CLI: --workspace-team-id <id>). ' +
+    'If you believe this account is genuinely not Org-mode, re-run once the squads endpoint is readable, ' +
+    'or pass an existing workspace-id so no workspace has to be created.'
+  );
+}
 
 export function workspaceTeamIdUnauthorizedAdvice(targetTeamId: number | string): string {
   return (
@@ -47,7 +65,7 @@ function expiryAdvice(code: 'UNAUTHENTICATED' | 'authenticationError'): string {
   return (
     `postman: Bifrost rejected the access token (${code}). ` +
     'Service-account access tokens expire after about 1 to 1.5 hours; this run likely outlived its token. ' +
-    'Re-mint a fresh token (postman-resolve-service-token-action, or POST https://api.getpostman.com/service-account-tokens) and re-run. ' +
+    'Re-mint a fresh token with postman-resolve-service-token-action and re-run. ' +
     'If it was just minted, confirm postman-access-token is the token for the same parent org as postman-api-key.'
   );
 }
@@ -108,13 +126,27 @@ function buildAdvice(status: number, body: string, ctx: ErrorAdviceContext): str
   return undefined;
 }
 
+/** Collapse CR/LF and other line separators so composed advice stays one CI-friendly line. */
+function toOneLine(value: string): string {
+  return String(value || '')
+    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/[ \t\f\v]+/g, ' ')
+    .trim();
+}
+
+function withUnderlyingCause(advice: string, causeText: string, mask: SecretMasker): string {
+  const cause = String(causeText || '').trim();
+  const composed = cause ? `${advice} Underlying cause: ${cause}` : advice;
+  return toOneLine(mask(composed));
+}
+
 export function adviseFromHttpError(err: HttpError, ctx: ErrorAdviceContext): Error | undefined {
   const body = err.responseBody || err.message || '';
   const advice = buildAdvice(err.status, body, ctx);
   if (!advice) {
     return undefined;
   }
-  return new Error(ctx.mask(advice), { cause: err });
+  return new Error(withUnderlyingCause(advice, err.message, ctx.mask), { cause: err });
 }
 
 export function adviseFromBifrostBody(
@@ -126,7 +158,8 @@ export function adviseFromBifrostBody(
   if (!advice) {
     return undefined;
   }
-  return new Error(ctx.mask(advice), {
-    cause: new Error(ctx.mask(`HTTP ${status}: ${String(body || '').slice(0, 800)}`))
+  const causeText = `HTTP ${status}: ${String(body || '').slice(0, 800)}`;
+  return new Error(withUnderlyingCause(advice, causeText, ctx.mask), {
+    cause: new Error(ctx.mask(causeText))
   });
 }

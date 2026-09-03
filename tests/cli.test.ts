@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -15,6 +16,10 @@ import { __resetIdentityMemo } from '../src/lib/postman/credential-identity.js';
 const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tempDirs: string[] = [];
+const npmCommand = process.platform === 'win32' ? process.execPath : 'npm';
+const npmCliArgs = process.platform === 'win32'
+  ? [process.env.npm_execpath ?? path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')]
+  : [];
 
 type CliOutputs = {
   'workspace-id': string;
@@ -25,9 +30,14 @@ type CliOutputs = {
   'smoke-collection-id': string;
   'contract-collection-id': string;
   'collections-json': string;
+  'additional-collections-json': string;
   'lint-summary-json': string;
   'breaking-change-status': string;
   'breaking-change-summary-json': string;
+  'sync-status': string;
+  'branch-decision': string;
+  'spec-version-tag': string;
+  'spec-version-url': string;
 };
 
 function createCliOutputs(overrides: Partial<CliOutputs> = {}): CliOutputs {
@@ -40,9 +50,14 @@ function createCliOutputs(overrides: Partial<CliOutputs> = {}): CliOutputs {
     'smoke-collection-id': 'col-smoke',
     'contract-collection-id': 'col-contract',
     'collections-json': '{}',
+    'additional-collections-json': '[]',
     'lint-summary-json': '{"errors":0}',
     'breaking-change-status': 'skipped',
     'breaking-change-summary-json': '{"status":"skipped"}',
+    'sync-status': '',
+    'branch-decision': '',
+    'spec-version-tag': '',
+  'spec-version-url': '',
     ...overrides
   };
 }
@@ -117,6 +132,8 @@ describe('parseCliArgs', () => {
       [
         '--project-name',
         'core-payments',
+        '--working-directory',
+        'services/payments',
         '--spec-url=https://example.test/openapi.yaml',
         '--postman-api-key',
         'pmak-test',
@@ -145,6 +162,7 @@ describe('parseCliArgs', () => {
     );
 
     expect(config.inputEnv.INPUT_PROJECT_NAME).toBe('core-payments');
+    expect(config.inputEnv.INPUT_WORKING_DIRECTORY).toBe('services/payments');
     expect(config.inputEnv.INPUT_SPEC_URL).toBe('https://example.test/openapi.yaml');
     expect(config.inputEnv.INPUT_POSTMAN_API_KEY).toBe('pmak-test');
     expect(config.inputEnv.INPUT_WORKSPACE_ADMIN_USER_IDS).toBe('101,102');
@@ -157,6 +175,47 @@ describe('parseCliArgs', () => {
     expect(config.inputEnv.INPUT_POSTMAN_STACK).toBe('beta');
     expect(config.resultJsonPath).toBe('tmp/result.json');
     expect(config.dotenvPath).toBe('tmp/result.env');
+  });
+
+  it('maps --spec-files-json into INPUT_SPEC_FILES_JSON after spec-path in the CLI surface', () => {
+    const inventory = '{"schemaVersion":1,"root":"openapi.yaml"}';
+    const cliSource = readFileSync(path.join(repoRoot, 'src/cli.ts'), 'utf8');
+    const match = cliSource.match(/const cliInputNames = \[([^\]]*)\]/);
+    expect(match).toBeTruthy();
+    const names = [...match![1].matchAll(/'([^']+)'/g)].map((entry) => entry[1]);
+    expect(names.indexOf('spec-files-json')).toBe(names.indexOf('spec-path') + 1);
+
+    const config = parseCliArgs(
+      [
+        '--project-name',
+        'demo',
+        '--spec-path',
+        'openapi.yaml',
+        '--spec-files-json',
+        inventory
+      ],
+      {}
+    );
+    expect(config.inputEnv.INPUT_SPEC_PATH).toBe('openapi.yaml');
+    expect(config.inputEnv.INPUT_SPEC_FILES_JSON).toBe(inventory);
+
+    const resolved = resolveInputs(config.inputEnv);
+    expect(resolved.specPath).toBe('openapi.yaml');
+    expect(resolved.specFilesJson).toBe(inventory);
+
+    expect(() =>
+      resolveInputs(
+        parseCliArgs(
+          [
+            '--spec-url',
+            'https://example.test/openapi.yaml',
+            '--spec-files-json',
+            inventory
+          ],
+          {}
+        ).inputEnv
+      )
+    ).toThrow(/CONTRACT_DEFINITION_INVENTORY_WITH_URL/);
   });
 
   it('maps every public action input and ignores legacy aliases', () => {
@@ -190,7 +249,6 @@ describe('parseCliArgs', () => {
     expect(config.inputEnv.INPUT_POSTMAN_TEAM_ID).toBeUndefined();
   });
 });
-
 describe('toDotenv', () => {
   it('formats planned outputs as POSTMAN_BOOTSTRAP_* dotenv pairs', () => {
     const dotenv = toDotenv(createCliOutputs({
@@ -203,7 +261,7 @@ describe('toDotenv', () => {
     expect(dotenv).toContain("POSTMAN_BOOTSTRAP_LINT_SUMMARY_JSON='{\"errors\":0}'");
   });
 
-  it('round-trips hostile values without executing shell substitutions', async () => {
+  it.skipIf(process.platform === 'win32')('round-trips hostile values without executing shell substitutions', async () => {
     const dir = await makeTempDir('postman-bootstrap-dotenv-');
     const markerPath = path.join(dir, 'marker');
     const dotenvPath = path.join(dir, 'bootstrap.env');
@@ -240,7 +298,7 @@ describe('ConsoleReporter', () => {
 
     expect(stderrSpy).toHaveBeenNthCalledWith(1, 'hello');
     expect(stderrSpy).toHaveBeenNthCalledWith(2, 'warning: careful');
-    expect(stderrSpy).toHaveBeenNthCalledWith(3, '[group] work');
+    expect(stderrSpy).toHaveBeenNthCalledWith(3, expect.stringMatching(/^\[bootstrap timing\] \{"stage":"work","ms":\d+,"status":"ok"\}$/));
 
     stderrSpy.mockRestore();
   });
@@ -259,6 +317,8 @@ describe('runCli', () => {
         'https://example.test/openapi.yaml',
         '--postman-api-key',
         'test-api-key',
+        '--postman-access-token',
+        'test-access-token',
         '--result-json',
         'tmp/cli-run-result.json'
       ],
@@ -285,7 +345,7 @@ describe('runCli', () => {
     expect(stderrCombined).not.toContain('test-api-key');
 
     stderrSpy.mockRestore();
-  });
+  }, 15_000);
 
   it('fails missing required CLI inputs before bootstrap side effects or output artifacts', async () => {
     const dir = await makeTempDir('postman-bootstrap-required-');
@@ -345,6 +405,37 @@ describe('runCli', () => {
     await expect(readFile(path.join(dir, 'result.env'), 'utf8')).rejects.toThrow();
   });
 
+  it('fails an invalid collection-update-strategy before bootstrap mutation or output artifacts', async () => {
+    const dir = await makeTempDir('postman-bootstrap-invalid-update-strategy-');
+    const executeBootstrap = vi.fn();
+
+    await withCwd(dir, async () => {
+      await expect(
+        runCli([
+          '--project-name',
+          'core-payments',
+          '--spec-url',
+          'https://example.test/openapi.yaml',
+          '--postman-api-key',
+          'test-api-key',
+          '--collection-update-strategy',
+          'incremental',
+          '--result-json',
+          'result.json',
+          '--dotenv-path',
+          'result.env'
+        ], {
+          env: {},
+          executeBootstrap
+        })
+      ).rejects.toThrow(/Unsupported collection-update-strategy/);
+    });
+
+    expect(executeBootstrap).not.toHaveBeenCalled();
+    await expect(readFile(path.join(dir, 'result.json'), 'utf8')).rejects.toThrow();
+    await expect(readFile(path.join(dir, 'result.env'), 'utf8')).rejects.toThrow();
+  });
+
   it('allows absolute output paths that resolve inside the real workspace', async () => {
     const workspace = await makeTempDir('postman-bootstrap-workspace-');
     const resultPath = path.join(workspace, 'tmp', 'result.json');
@@ -359,6 +450,8 @@ describe('runCli', () => {
         'https://example.test/openapi.yaml',
         '--postman-api-key',
         'test-api-key',
+        '--postman-access-token',
+        'test-access-token',
         '--result-json',
         resultPath,
         '--dotenv-path',
@@ -462,7 +555,7 @@ describe('package CLI bin', () => {
     const packDir = await makeTempDir('postman-bootstrap-pack-');
     const prefixDir = await makeTempDir('postman-bootstrap-prefix-');
 
-    const packResult = await execFileAsync('npm', ['pack', '--json', '--pack-destination', packDir], {
+    const packResult = await execFileAsync(npmCommand, [...npmCliArgs, 'pack', '--json', '--pack-destination', packDir], {
       cwd: repoRoot,
       encoding: 'utf8',
       env: {
@@ -476,7 +569,7 @@ describe('package CLI bin', () => {
       files: Array<{ path: string }>;
       name: string;
     }>;
-    expect(packed.name).toBe('@postman-cse/onboarding-bootstrap');
+    expect(packed.name).toBe('@postman-cs/onboarding-bootstrap');
     const packedPaths = packed.files.map((file) => file.path);
     expect(packedPaths).toEqual(expect.arrayContaining([
       'package.json',
@@ -515,12 +608,18 @@ describe('package CLI bin', () => {
       await chmod(cliBinPath, 0o755);
     }
 
-    const execution = await runCommand('postman-bootstrap', ['--integration-backend', 'unsupported'], {
+    const execution = await runCommand(
+      process.platform === 'win32' ? (process.env.ComSpec ?? 'cmd.exe') : 'postman-bootstrap',
+      process.platform === 'win32'
+        ? ['/d', '/s', '/c', cliBinPath, '--integration-backend', 'unsupported']
+        : ['--integration-backend', 'unsupported'],
+      {
       cwd: packDir,
       env: {
         PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ''}`
       }
-    });
+      }
+    );
 
     expect(execution.code).not.toBe(0);
     expect(execution.stdout).toBe('');
@@ -574,24 +673,16 @@ describe('runCli credential preflight seam', () => {
     __resetIdentityMemo();
   });
 
-  function stubIdentityFetch(pmakTeam: number, sessionTeam: number): ReturnType<typeof vi.fn> {
+  function stubSessionFetch(sessionTeam: number, status = 200): ReturnType<typeof vi.fn> {
     const fetchMock = vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
-      if (url.endsWith('/me')) {
-        return new Response(
-          JSON.stringify({
-            user: { id: 'u-pmak', fullName: 'PMAK User', teamId: pmakTeam, teamName: 'Alpha' }
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } }
-        );
-      }
       if (url.includes('/api/sessions/current')) {
         return new Response(
           JSON.stringify({
             identity: { team: sessionTeam, domain: 'beta' },
             data: { user: { id: 'u-sess' } }
           }),
-          { status: 200, headers: { 'content-type': 'application/json' } }
+          { status, headers: { 'content-type': 'application/json' } }
         );
       }
       throw new Error(`unexpected fetch in preflight seam test: ${url}`);
@@ -600,8 +691,8 @@ describe('runCli credential preflight seam', () => {
     return fetchMock;
   }
 
-  it('fails closed before bootstrap when enforce sees a cross-org team mismatch', async () => {
-    const fetchMock = stubIdentityFetch(111, 222);
+  it('fails closed before bootstrap when enforce sees an invalid access-token session', async () => {
+    const fetchMock = stubSessionFetch(222, 401);
     const executeBootstrap = vi.fn();
 
     await expect(
@@ -615,39 +706,18 @@ describe('runCli credential preflight seam', () => {
         ],
         { env: {}, executeBootstrap }
       )
-    ).rejects.toThrow(/credential preflight FAILED/);
+    ).rejects.toThrow(/invalid or expired/);
 
     expect(executeBootstrap).not.toHaveBeenCalled();
     const probed = fetchMock.mock.calls.map((call) => String(call[0]));
-    expect(probed.some((url) => url.endsWith('/me'))).toBe(true);
+    expect(probed.some((url) => url.endsWith('/me'))).toBe(false);
     expect(probed.some((url) => url.includes('/api/sessions/current'))).toBe(true);
     // The preflight verdict must precede any spec fetch.
     expect(probed.some((url) => url.includes('example.test'))).toBe(false);
   });
 
-  it('names both team ids in the enforce mismatch verdict', async () => {
-    stubIdentityFetch(111, 222);
-    let captured = '';
-    try {
-      await runCli(
-        [
-          '--project-name', 'preflight-demo',
-          '--spec-url', 'https://example.test/openapi.yaml',
-          '--postman-api-key', 'pmak-xyz',
-          '--postman-access-token', 'tok-xyz',
-          '--credential-preflight', 'enforce'
-        ],
-        { env: {}, executeBootstrap: vi.fn() }
-      );
-    } catch (error) {
-      captured = error instanceof Error ? error.message : String(error);
-    }
-    expect(captured).toContain('111');
-    expect(captured).toContain('222');
-  });
-
-  it('logs both identity lines and proceeds to bootstrap when teams match under warn', async () => {
-    stubIdentityFetch(333, 333);
+  it('uses PMAK only for minting and logs the access-token session identity', async () => {
+    const fetchMock = stubSessionFetch(333);
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const executeBootstrap = vi.fn(async () => createCliOutputs());
     const dir = await makeTempDir('postman-bootstrap-preflight-ok-');
@@ -667,8 +737,8 @@ describe('runCli credential preflight seam', () => {
 
     expect(executeBootstrap).toHaveBeenCalledTimes(1);
     const logged = errorSpy.mock.calls.map((call) => String(call[0])).join('\n');
-    expect(logged).toContain('postman: PMAK identity - ');
     expect(logged).toContain('postman: access-token session identity - ');
+    expect(fetchMock.mock.calls.some((call) => String(call[0]).endsWith('/me'))).toBe(false);
     errorSpy.mockRestore();
   });
 
@@ -692,5 +762,82 @@ describe('runCli credential preflight seam', () => {
     ).rejects.toThrow(/Unsupported credential-preflight/);
 
     expect(executeBootstrap).not.toHaveBeenCalled();
+  });
+});
+
+describe('runCli publish-gate branch seam', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('rejects authored collection sync from preview runs before credentials or network', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const executeBootstrap = vi.fn();
+    await expect(runCli([
+      '--project-name', 'preview-authored', '--spec-url', 'https://example.test/openapi.yaml',
+      '--additional-collections-dir', 'not-read',
+      '--onboarding-scope', 'spec-with-additional-collections'
+    ], {
+      env: {
+        POSTMAN_BRANCH_DECISION: JSON.stringify({
+          tier: 'preview', strategy: 'preview',
+          identity: { provider: 'github', headBranch: 'feature/test' }, reason: 'test preview decision'
+        })
+      },
+      executeBootstrap
+    })).rejects.toThrow(/does not sync authored collections from preview runs/);
+
+    expect(executeBootstrap).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('exits cleanly with skipped-branch-gate and no network or credential mint on a GitHub feature branch', async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new Error('unexpected network call during publish-gate branch seam');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const executeBootstrap = vi.fn(async () => createCliOutputs());
+    const dir = await makeTempDir('postman-bootstrap-publish-gate-');
+    const fixtureSpec = path.join(repoRoot, 'tests/fixtures/e2e-spec.yaml');
+    await copyFile(fixtureSpec, path.join(dir, 'openapi.yaml'));
+    vi.stubEnv('GITHUB_WORKSPACE', dir);
+
+    let stdout = '';
+    await withCwd(dir, async () => {
+      await runCli(
+        [
+          '--project-name', 'branch-gate',
+          '--spec-path', 'openapi.yaml',
+          '--postman-api-key', 'pmak-must-not-mint',
+          '--branch-strategy', 'publish-gate',
+          '--canonical-branch', 'main'
+        ],
+        {
+          env: {
+            GITHUB_ACTIONS: 'true',
+            GITHUB_REPOSITORY: 'postman-cs/postman-bootstrap-action',
+            GITHUB_REF_NAME: 'feature/branch-aware-e2e',
+            GITHUB_REF: 'refs/heads/feature/branch-aware-e2e'
+          },
+          executeBootstrap,
+          writeStdout: (chunk) => {
+            stdout += chunk;
+          }
+        }
+      );
+    });
+
+    const outputs = JSON.parse(stdout) as CliOutputs;
+    expect(outputs['sync-status']).toBe('skipped-branch-gate');
+    expect(outputs['workspace-id']).toBe('');
+    expect(outputs['spec-id']).toBe('');
+    expect(outputs['baseline-collection-id']).toBe('');
+    expect(outputs['smoke-collection-id']).toBe('');
+    expect(outputs['contract-collection-id']).toBe('');
+    expect(executeBootstrap).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

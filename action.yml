@@ -5,7 +5,10 @@ branding:
   icon: box
   color: orange
 inputs:
-
+  working-directory:
+    description: Repository-root-relative directory used for all local inputs and generated artifacts.
+    required: false
+    default: ''
   workspace-id:
     description: Existing Postman workspace ID
     required: false
@@ -21,6 +24,19 @@ inputs:
   contract-collection-id:
     description: Existing contract collection ID
     required: false
+  additional-collections-dir:
+    description: Workspace-relative directory containing curated Postman v2.1 JSON/YAML files or canonical HTTP collection v3 Local View directories to create or update.
+    required: false
+  collection-scripts-json:
+    description: 'Collection-root prerequest scripts for generated collections, as inline JSON starting with { or a workspace-relative path to a JSON manifest. Shape: {"schemaVersion":1,"roles":{"*":{"beforeRequest":".postman/scripts/signer.js"}}}. Role keys are * (every role), baseline, smoke, or contract; a role key overrides * for the same script type. Values are workspace-relative paths to plain JavaScript, inlined at load time and rebuilt into the payload on every run. Use for computed per-request signatures (OAuth 1.0a, HMAC, SigV4, JWS) that no OpenAPI security scheme can express. Applies to OpenAPI collections only; a GraphQL, gRPC, SOAP, or AsyncAPI run fails rather than ignoring it, as does any onboarding-scope other than full, since those produce no generated collections. afterResponse is reserved and rejected. Script edits ship on the next run when collection-sync-mode is refresh, even if the spec is unchanged. Two limits: under collection-sync-mode version an unchanged spec still short-circuits, so a script edit needs a spec change to publish; and *removing* this input cannot be detected on an unchanged spec, so a previously injected script stays on the existing collections until a spec byte changes or the collection ids move. Note that postman-smoke-flow-action auth-config-json writes this same collection-root prerequest channel on the smoke collection; enabling both stacks two scripts and applies its bearer after this script signs, which breaks the signature.'
+    required: false
+  collection-variables-json:
+    description: 'Collection-root variable declarations for generated collections, as inline JSON starting with { or a workspace-relative path to a JSON manifest. Shape: {"schemaVersion":1,"roles":{"*":{"consumerKey":"","signatureMethod":"RSA-SHA256"}}}. Role keys behave as in collection-scripts-json, and the same OpenAPI-only restriction and refresh/version/removal limits apply. Declares the keys a collection-scripts-json script reads, since generated collections otherwise carry only spec-derived variables. Values must be strings and only the initial value travels in the collection document, so declare secrets as "" and supply them per run via the app Current Value column or postman collection run --env-var. Never commit a credential here.'
+    required: false
+  onboarding-scope:
+    description: Onboarding scope. Use full for the complete pipeline, spec-only for OpenAPI workspace and specification onboarding without collections, or spec-with-additional-collections for OpenAPI workspace/spec onboarding plus authored additional collections without generated assets; authored sync requires a durable workspace identity.
+    required: false
+    default: full
   sync-examples:
     description: Whether linked spec/collection relations should enable example syncing
     required: false
@@ -29,6 +45,10 @@ inputs:
     description: Collection lifecycle policy (refresh or version)
     required: false
     default: refresh
+  collection-update-strategy:
+    description: Collection refresh write strategy (whole or auto). whole preserves the rollback path; auto uses bounded deltas when eligible before whole-tree fallback.
+    required: false
+    default: whole
   spec-sync-mode:
     description: Spec lifecycle policy (update or version)
     required: false
@@ -56,9 +76,14 @@ inputs:
     required: false
   workspace-team-id:
     description: >-
-      Numeric sub-team ID for org-mode workspace creation. Required when the
-      API key belongs to an org with multiple sub-teams. Run the action without
-      this input to see available sub-teams listed in the error output.
+      Numeric SUB-TEAM (squad) id that should own the created org-mode
+      workspace. Required when your Postman team is an org with multiple
+      sub-teams. This is a squad id, NOT the parent/org team id from the
+      resolver's `team-id` output; that value is never valid here. On an org
+      account whose squad list is unreadable or unusable, bootstrap now fails
+      before any workspace is created unless this input is set. Run once on a
+      healthy account without it to see available sub-teams listed in the error
+      output.
     required: false
   spec-url:
     description: HTTPS URL to the OpenAPI document to bootstrap. Provide either spec-url or spec-path.
@@ -66,10 +91,30 @@ inputs:
   spec-path:
     description: Local filesystem path to the OpenAPI document (relative to the workspace). Provide either spec-url or spec-path.
     required: false
+  spec-files-json:
+    description: >-
+      Optional content-free JSON inventory of multi-file definition members from discovery
+      (schemaVersion 1). Empty by default. When set, inventory root must equal spec-path.
+      Cannot be combined with spec-url. Not a directory mode — companions are listed explicitly;
+      file content is never embedded.
+    required: false
+    default: ''
+  protocol:
+    description: API spec protocol. auto (default) detects from content/extension. openapi uploads the canonical spec to Spec Hub and builds baseline/smoke/contract collections locally (import/deep-update); graphql (SDL/introspection), grpc (.proto), and soap (WSDL) build and instrument a Postman collection directly.
+    required: false
+    default: auto
+  protocol-endpoint-url:
+    description: Endpoint URL/authority used by generated non-OpenAPI requests (e.g. {{baseUrl}}/graphql, grpc://host:port). Supports Postman variable interpolation. Ignored for openapi.
+    required: false
+    default: ''
   openapi-version:
     description: OpenAPI specification version override (3.0 or 3.1). When not set, the version is auto-detected from the spec content.
     required: false
     default: ''
+  preserve-oas30-type-null:
+    description: 'Opt-in compatibility mode for OpenAPI 3.0 oneOf schemas that pair one normal schema with a null-only member. The action uploads the original source bytes unchanged and uses an internal nullable true view for validation and generated artifacts. All unrelated validation and lint errors remain enforced.'
+    required: false
+    default: 'false'
   breaking-change-mode:
     description: OpenAPI breaking-change comparison mode (off, pr-native, baseline-only, or previous-spec)
     required: false
@@ -103,15 +148,25 @@ inputs:
     description: Fallback GitHub token used to read repository custom properties when github-token cannot
     required: false
   postman-api-key:
-    description: Postman API key used for bootstrap operations
-    required: true
+    description: Postman service-account API key used only to preflight the mint credential with GET /me and mint or re-mint the short-lived postman-access-token. It is never used for asset or Postman CLI operations. Optional when postman-access-token is supplied.
+    required: false
   postman-access-token:
-    description: Postman access token used for governance and workspace mutations
+    description: Postman service-account access token (x-access-token). Every identity and asset operation runs through the access-token gateway. Optional when postman-api-key is supplied for token minting. CLI/binary usage may instead set POSTMAN_ACCESS_TOKEN.
     required: false
   credential-preflight:
-    description: "Credential identity preflight policy. warn (default) logs a note and continues when postman-api-key and postman-access-token resolve to different parent orgs; enforce fails the run on that condition before any workspace is created."
+    description: "Access-token session preflight policy. warn (default) continues with reactive diagnostics when session identity is unavailable; enforce fails before any workspace is created."
     required: false
     default: warn
+  branch-strategy:
+    description: "Branch-aware sync strategy. legacy (default) keeps branch-blind behavior; publish-gate restricts canonical writes to the canonical branch and runs credential-free static validation on other branches; preview additionally maintains suffixed per-branch preview asset sets."
+    required: false
+    default: legacy
+  canonical-branch:
+    description: Explicit canonical branch (the sole writer of canonical assets). Defaults to the provider-resolved default branch; required on providers without a default-branch variable (Bitbucket, Azure DevOps) when branch-strategy is not legacy.
+    required: false
+  channels:
+    description: 'Comma-separated channel map for long-lived promotion branches, e.g. "develop=DEV, staging=STAGE, release/*=RC". Channel branches maintain prefix-named parallel asset sets and never mutate canonical assets.'
+    required: false
   integration-backend:
     description: Advanced/internal. Integration backend for managed workspace connectivity; leave unset to use the default.
     required: false
@@ -127,8 +182,16 @@ inputs:
     description: Determines how requests are named in generated collections (Fallback or URL)
     required: false
     default: Fallback
+  secrets-resolver:
+    description: >-
+      Cloud secret store backing the optional "00 - Resolve Secrets" helper request placed at
+      the start of generated Smoke and Contract collections. One of none, aws, azure, or gcp.
+      Defaults to none, which injects no helper request. The helper is a local-run convenience
+      only; it is skipped when CI=true.
+    required: false
+    default: none
   postman-region:
-    description: Postman data residency region for public API and Postman CLI calls.
+    description: Postman data residency region for access-token minting and gateway calls.
     required: false
     default: us
   postman-stack:
@@ -152,12 +215,28 @@ outputs:
     description: Contract collection ID
   collections-json:
     description: JSON summary of generated collections
+  additional-collections-json:
+    description: JSON array of authored collection identities, including collectionId, name, displayPath, and resourcePath
+  prebuilt-collections-json:
+    description: Digest-bound JSON manifest of locally materialized Collection v3 trees (schemaVersion 1) for repo-sync reuse
+  openapi-operation-ledger-json:
+    description: Sanitized local OpenAPI orchestration operation ledger (schemaVersion 1) with counts and timings
   lint-summary-json:
-    description: JSON summary of lint errors and warnings
+    description: JSON summary of validation findings. Bootstrap does not invoke an API-key-authenticated Postman CLI lint.
   breaking-change-status:
     description: OpenAPI breaking-change check status
   breaking-change-summary-json:
     description: JSON summary of the OpenAPI breaking-change check
+  sync-status:
+    description: "Branch-aware sync status: synced, skipped-branch-gate, or empty under branch-strategy legacy."
+  branch-decision:
+    description: Serialized BranchDecision JSON for downstream actions (also exported as POSTMAN_BRANCH_DECISION).
+  spec-version-tag:
+    description: Native Spec Hub version tag applied on this canonical publish (tag-per-publish), empty when tagging was skipped (no-op sync, non-canonical run, or legacy client).
+  spec-version-url:
+    description: Reserved for the repo-sync finalizer; bootstrap does not tag before complete onboarding.
+  spec-content-changed:
+    description: Whether bootstrap changed canonical spec content; repo-sync uses this to skip native version tags on no-op syncs.
 runs:
   using: node24
   main: dist/action.cjs

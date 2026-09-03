@@ -115,6 +115,19 @@ const INT32_MIN = -2147483648;
 const INT32_MAX = 2147483647;
 const MAX_REFERENCED_SCHEMAS = 400;
 
+// schemasafe compiles every `pattern` with the RegExp `u` flag
+// (@exodus/schemasafe src/scope-utils.js, compile.js, tracing.js). JSON Schema
+// defines `pattern` as plain ECMA-262 and only RECOMMENDS authoring `u`-clean
+// regexes, so a spec-legal pattern is not guaranteed to compile here.
+function isCompilablePattern(pattern: string): boolean {
+  try {
+    new RegExp(pattern, 'u');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Keywords that exist in only one supported dialect: asserting them under the
 // other dialect would silently validate nothing once schemasafe ignores them
 // via allowUnusedKeywords, so the mismatch fails closed instead.
@@ -362,6 +375,20 @@ function normalizeSchema(
       continue;
     }
 
+    // A `u`-illegal pattern (for example redundant identity escapes inside a
+    // character class) made the ENTIRE packed validator fail to compile, which
+    // silently disabled example repair for every operation in the document --
+    // 5 of 8 request bodies in PayPal's checkout_orders_v2 -- rather than the
+    // one property carrying the pattern. Dropping only the uncompilable
+    // assertion keeps the schema compiling and every other constraint
+    // asserting. `pattern` is a string-only constraint, so losing it widens
+    // that property instead of admitting a wrong shape, and a malformed regex
+    // degrades the same way.
+    if (key === 'pattern') {
+      if (typeof value === 'string' && isCompilablePattern(value)) normalized.pattern = value;
+      continue;
+    }
+
     if (!ASSERTION_KEYS.has(key)) return unsupported(`Unsupported OpenAPI schema keyword: ${key}`);
 
     if (ctx.dialect === DRAFT_07_SCHEMA_URI && DRAFT_2020_12_ONLY_KEYS.has(key)) {
@@ -371,8 +398,17 @@ function normalizeSchema(
       return unsupported(`${key} is a draft-07 keyword and is unsupported under JSON Schema 2020-12`);
     }
 
-    if (key === 'items' && Array.isArray(value) && ctx.version === '3.0') {
-      return unsupported('Tuple array items are unsupported in OpenAPI 3.0');
+    if (key === 'items' && Array.isArray(value)) {
+      // Neither supported dialect accepts a tuple-form `items` array: the OAS
+      // 3.0 Schema Object requires a single schema, and JSON Schema 2020-12
+      // moved tuple positions to `prefixItems`. Packing it anyway yields a
+      // schema that only fails when schemasafe compiles it, surfacing as a
+      // broken validator inside the shipped collection instead of a warning.
+      return unsupported(
+        ctx.version === '3.0'
+          ? 'Tuple array items are unsupported in OpenAPI 3.0'
+          : 'Tuple array items are unsupported in OpenAPI 3.1; JSON Schema 2020-12 expresses tuples via prefixItems'
+      );
     }
 
     // Map-valued keywords carry schema (or name-list) VALUES under free-form
@@ -491,13 +527,28 @@ function normalizeSchema(
   if (options.rootSchema) normalized.$schema = ctx.dialect;
 
   if (nullable) {
+    // A `const` pins the value to a single non-null literal, so `nullable` must
+    // widen it via anyOf(null, schema) - adding "null" to `type` alone leaves
+    // `const` rejecting a legitimate null.
+    if (Object.prototype.hasOwnProperty.call(normalized, 'const') && normalized.const !== null) {
+      const wrappedSchema = { ...normalized };
+      delete wrappedSchema.$schema;
+      const wrapper: JsonRecord = { anyOf: [{ type: 'null' }, wrappedSchema] };
+      if (options.rootSchema) wrapper.$schema = ctx.dialect;
+      return wrapper;
+    }
+    // An `enum` constrains the value space independently of `type`: when a schema
+    // carries BOTH `type` and `enum`, null must be added to the enum too, or a
+    // nullable enum false-fails a legitimate null.
+    if (Array.isArray(normalized.enum) && !normalized.enum.includes(null)) {
+      normalized.enum = [...normalized.enum, null];
+    }
     if (typeof normalized.type === 'string') {
       normalized.type = [normalized.type, 'null'];
     } else if (Array.isArray(normalized.type)) {
       normalized.type = [...new Set([...normalized.type, 'null'])];
-    } else if (Array.isArray(normalized.enum)) {
-      if (!normalized.enum.includes(null)) normalized.enum = [...normalized.enum, null];
-    } else {
+    } else if (!Array.isArray(normalized.enum)) {
+      // No `type` and no `enum` to relax: wrap so null is accepted.
       const wrappedSchema = { ...normalized };
       delete wrappedSchema.$schema;
       const wrapper: JsonRecord = { anyOf: [{ type: 'null' }, wrappedSchema] };

@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CONTRACT_SIZE_LIMITS, createContractScript, instrumentContractCollection, matchOperation } from '../src/lib/spec/collection-contracts.js';
+import { buildOperationContractEntry, buildSharedContractRuntime, contractSegmentApplies, CONTRACT_SIZE_LIMITS, createContractScript, instrumentContractCollection, matchOperation } from '../src/lib/spec/collection-contracts.js';
 import { buildContractIndex } from '../src/lib/spec/contract-index.js';
-import { loadOpenApiContractSpec, loadOpenApiContractSpecFromPath, parseOpenApiDocument, detectOpenApiVersion, normalizeSpecTypeFromContent } from '../src/lib/spec/openapi-loader.js';
+import { createOas30TypeNullCompatibilityDocument, loadOpenApiContractSpec, loadOpenApiContractSpecFromPath, parseOpenApiDocument, detectOpenApiVersion, normalizeSpecTypeFromContent } from '../src/lib/spec/openapi-loader.js';
 import { packSchema } from '../src/lib/spec/schema-pack.js';
 import { compileSchemaValidator } from '../src/lib/spec/schema-validator-code.js';
 import { createPinnedLookup, isBlockedAddress, safeFetchText, validateSafeHttpsUrl } from '../src/lib/spec/safe-spec-fetch.js';
@@ -291,6 +291,60 @@ paths:
       expect(loaded.contractIndex.operations[0]?.path).toBe('/ping');
     });
 
+    it('preserves supported OpenAPI 3.0 type null source while validating a compatibility view', async () => {
+      const source = `openapi: 3.0.3
+info: { title: Nullable Test, version: 1.0.0 }
+paths:
+  /ping:
+    get:
+      responses:
+        '200': { description: OK }
+components:
+  schemas:
+    SearchCriteria:
+      type: object
+      properties:
+        fromDate:
+          oneOf:
+            - type: string
+              format: date
+            - type: 'null'
+`;
+      writeSpec('apis/svc/nullable.yaml', source);
+
+      await expect(
+        loadOpenApiContractSpecFromPath('apis/svc/nullable.yaml')
+      ).rejects.toThrow('CONTRACT_SPEC_VALIDATION_FAILED');
+
+      const loaded = await loadOpenApiContractSpecFromPath('apis/svc/nullable.yaml', {
+        preserveOas30TypeNull: true
+      });
+      expect(loaded.content).toBe(source);
+      expect(loaded.sourceTypeNullPaths).toEqual([
+        'components.schemas.SearchCriteria.properties.fromDate.oneOf.1.type'
+      ]);
+      expect(loaded.bundledDocument).toMatchObject({
+        components: {
+          schemas: {
+            SearchCriteria: {
+              properties: {
+                fromDate: { format: 'date', nullable: true, type: 'string' }
+              }
+            }
+          }
+        }
+      });
+    });
+
+    it('rejects type null outside the supported nullable oneOf shape', () => {
+      expect(() => createOas30TypeNullCompatibilityDocument({
+        openapi: '3.0.3',
+        info: { title: 'Invalid', version: '1.0.0' },
+        paths: {},
+        components: { schemas: { Invalid: { type: 'null' } } }
+      })).toThrow('CONTRACT_OAS30_TYPE_NULL_UNSUPPORTED');
+    });
+
     it('reports CONTRACT_SPEC_READ_FAILED when the local spec is missing', async () => {
       await expect(
         loadOpenApiContractSpecFromPath('apis/svc/missing.yaml')
@@ -303,22 +357,20 @@ paths:
         writeFileSync(join(outside, 'openapi.yaml'), baseSpec);
         await expect(
           loadOpenApiContractSpecFromPath(join(outside, 'openapi.yaml'))
-        ).rejects.toThrow('CONTRACT_SPEC_READ_FAILED');
+        ).rejects.toThrow('CONTRACT_SPEC_PATH_ESCAPE');
         await expect(
           loadOpenApiContractSpecFromPath('../outside/openapi.yaml')
-        ).rejects.toThrow('CONTRACT_SPEC_READ_FAILED');
+        ).rejects.toThrow('CONTRACT_SPEC_PATH_ESCAPE');
       } finally {
         rmSync(outside, { recursive: true, force: true });
       }
     });
 
-    it('wraps directory targets and other read failures as CONTRACT_SPEC_READ_FAILED', async () => {
+    it('rejects directory targets as CONTRACT_SPEC_PATH_NOT_FILE', async () => {
       mkdirSync(join(workspaceDir, 'apis/svc'), { recursive: true });
-      // Pointing spec-path at a directory: realpath/stat succeed but
-      // readFile rejects with EISDIR. Should surface the contract error.
       await expect(
         loadOpenApiContractSpecFromPath('apis/svc')
-      ).rejects.toThrow('CONTRACT_SPEC_READ_FAILED');
+      ).rejects.toThrow('CONTRACT_SPEC_PATH_NOT_FILE');
     });
 
     it('rejects oversized local specs before parsing', async () => {
@@ -395,8 +447,8 @@ properties:
       ).rejects.toThrow('CONTRACT_REF_DEPTH_EXCEEDED');
     });
 
-    it('rejects local-file $refs with CONTRACT_SPEC_FETCH_BLOCKED', async () => {
-      writeSpec('apis/svc/sibling.yaml', 'type: object\n');
+    it('acquires confined local-file $refs into the definition bundle', async () => {
+      writeSpec('apis/svc/sibling.yaml', 'type: object\nproperties:\n  id:\n    type: integer\n');
       writeSpec(
         'apis/svc/openapi.yaml',
         `openapi: 3.0.3
@@ -413,11 +465,34 @@ paths:
                 $ref: './sibling.yaml'
 `
       );
-      // No mock fetchText - exercise the real safeFetchText so the
-      // protocol guard fires and surfaces the documented contract error.
+      const fetchText = vi.fn();
+      const loaded = await loadOpenApiContractSpecFromPath('apis/svc/openapi.yaml', { fetchText });
+      expect(fetchText).not.toHaveBeenCalled();
+      expect(loaded.definitionBundle?.files.size).toBe(2);
+      expect(loaded.definitionBundle?.files.get('sibling.yaml')?.content).toContain('type: object');
+      expect(loaded.contractIndex.operations[0]?.path).toBe('/pets');
+    });
+
+    it('rejects escaping local-file $refs during confined acquisition', async () => {
+      writeSpec(
+        'apis/svc/openapi.yaml',
+        `openapi: 3.0.3
+info: { title: T, version: 1.0.0 }
+paths:
+  /pets:
+    get:
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../../outside.yaml'
+`
+      );
       await expect(
         loadOpenApiContractSpecFromPath('apis/svc/openapi.yaml')
-      ).rejects.toThrow('CONTRACT_SPEC_FETCH_BLOCKED');
+      ).rejects.toThrow(/CONTRACT_SPEC_PATH_ESCAPE|CONTRACT_DEFINITION_CLOSURE_INCOMPLETE/);
     });
 
     it('rejects non-HTTPS external $refs with CONTRACT_SPEC_FETCH_BLOCKED', async () => {
@@ -699,7 +774,7 @@ paths:
                 type: object
                 properties: { id: { type: integer } }
 `));
-    const script = ((result.collection.item as Array<{ event?: Array<{ script: { exec: string[] } }> }>)[1]!.event![0]!.script.exec).join('\n');
+    const script = ((result.collection.event as Array<{ script: { exec: string[] } }>)[0]!.script.exec).join('\n');
     expect(script).toContain('(function()');
     expect(script).not.toContain('pm.response.to.have.jsonSchema');
     expect(script).not.toMatch(/\beval\s*\(/);
@@ -728,7 +803,7 @@ paths:
         '204':
           description: No content
 `));
-    const script = ((result.collection.item as Array<{ event?: Array<{ script: { exec: string[] } }> }>)[1]!.event![0]!.script.exec).join('\n');
+    const script = ((result.collection.event as Array<{ script: { exec: string[] } }>)[0]!.script.exec).join('\n');
     expect(script).toContain("var range = String(Math.floor(pm.response.code / 100)) + 'XX';");
     expect(script).toContain("pm.test('Status code is defined by OpenAPI'");
     expect(script).toContain("pm.test('Response body matches OpenAPI body contract'");
@@ -762,7 +837,7 @@ paths:
                   - type: string
                   - type: integer
 `));
-    const script = ((result.collection.item as Array<{ event?: Array<{ script: { exec: string[] } }> }>)[1]!.event![0]!.script.exec).join('\n');
+    const script = ((result.collection.event as Array<{ script: { exec: string[] } }>)[0]!.script.exec).join('\n');
     expect(script).toContain('OpenAPI schema unsupported');
     expect(script).toContain('Tuple array items are unsupported in OpenAPI 3.0');
     expect(script).not.toContain('pm.response.to.have.jsonSchema');
@@ -826,11 +901,28 @@ paths:
         }
       }
     });
-    expect(() => instrumentContractCollection({ item: [{ request: { method: 'GET', url: { path: ['pets'] } } }] }, index)).toThrow(`CONTRACT_SCRIPT_SIZE_EXCEEDED: Generated contract test script exceeded ${CONTRACT_SIZE_LIMITS.maxTestScriptBytes} bytes`);
+    expect(() => instrumentContractCollection({ item: [{ request: { method: 'GET', url: { path: ['pets'] } } }] }, index)).toThrow(`CONTRACT_ROOT_SCRIPT_SIZE_EXCEEDED: GET /pets contract runtime needs 1618218 bytes, over the ${CONTRACT_SIZE_LIMITS.maxTestScriptBytes} byte limit`);
 
     expect(() => instrumentContractCollection({
       item: [{ request: { method: 'GET', url: { path: ['pets'] } }, description: 'x'.repeat(CONTRACT_SIZE_LIMITS.maxCollectionUpdateBytes) }]
     }, indexFrom(BASE_SPEC))).toThrow(`CONTRACT_COLLECTION_SIZE_EXCEEDED: Instrumented contract collection exceeded ${CONTRACT_SIZE_LIMITS.maxCollectionUpdateBytes} bytes`);
+
+    const explicitLimit = 16_000_000;
+    expect(() => instrumentContractCollection({
+      item: [{ request: { method: 'GET', url: { path: ['pets'] } }, description: 'x'.repeat(explicitLimit) }]
+    }, indexFrom(BASE_SPEC), { maxCollectionUpdateBytes: explicitLimit })).toThrow(`CONTRACT_COLLECTION_SIZE_EXCEEDED: Instrumented contract collection exceeded ${explicitLimit} bytes`);
+
+    expect(() => instrumentContractCollection({
+      item: [{ request: { method: 'GET', url: { path: ['pets'] } }, description: 'x'.repeat(CONTRACT_SIZE_LIMITS.maxCollectionUpdateBytes) }]
+    }, indexFrom(BASE_SPEC), { maxCollectionUpdateBytes: false })).not.toThrow();
+
+    for (const maxCollectionUpdateBytes of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => instrumentContractCollection(
+        { item: [{ request: { method: 'GET', url: { path: ['pets'] } } }] },
+        indexFrom(BASE_SPEC),
+        { maxCollectionUpdateBytes }
+      )).toThrow('CONTRACT_COLLECTION_SIZE_EXCEEDED: Contract collection size limit must be a finite positive bounded integer');
+    }
   });
 
   it('does not suffix-match paths and reports ambiguous operations', () => {
@@ -1056,16 +1148,26 @@ components:
 
     const collection = { item: ['pets', 'open', 'optional', 'mtls'].map((path) => ({ name: path, request: { method: 'GET', url: { path: [path] } } })) };
     const { collection: instrumented } = instrumentContractCollection(collection, index);
-    const scriptFor = (name: string) => {
-      const item = (instrumented.item as Array<Record<string, unknown>>).find((entry) => entry.name === name)!;
-      const event = (item.event as Array<{ script: { exec: string[] } }>)[0]!;
-      return event.script.exec.join('\n');
+    const rootScript = ((instrumented.event as Array<{ script: { exec: string[] } }>)[0]!.script.exec).join('\n');
+    const runtimeSegments = buildSharedContractRuntime();
+    const reachableFor = (id: string) => {
+      const entry = buildOperationContractEntry(byId(id), []);
+      return [
+        ...entry.prologue,
+        ...runtimeSegments.filter((segment) => contractSegmentApplies(segment, entry)).flatMap((segment) => segment.lines)
+      ].join('\n');
     };
-    expect(scriptFor('pets')).toContain('Request carries credentials required by OpenAPI security');
-    expect(scriptFor('mtls')).not.toContain('Request carries credentials required by OpenAPI security');
-    expect(scriptFor('open')).not.toContain('Request carries credentials required by OpenAPI security');
-    expect(scriptFor('optional')).not.toContain('Request carries credentials required by OpenAPI security');
-    expect(scriptFor('pets')).toContain('Content-Length is consistent with OpenAPI body expectations');
+    // No generated per-request test events remain for mapped operations.
+    for (const name of ['pets', 'open', 'optional', 'mtls']) {
+      const item = (instrumented.item as Array<Record<string, unknown>>).find((entry) => entry.name === name)!;
+      expect(item.event, name).toBeUndefined();
+    }
+    expect(rootScript).toContain('Request carries credentials required by OpenAPI security');
+    expect(reachableFor('GET /pets')).toContain('Request carries credentials required by OpenAPI security');
+    expect(reachableFor('GET /mtls')).not.toContain('Request carries credentials required by OpenAPI security');
+    expect(reachableFor('GET /open')).not.toContain('Request carries credentials required by OpenAPI security');
+    expect(reachableFor('GET /optional')).not.toContain('Request carries credentials required by OpenAPI security');
+    expect(reachableFor('GET /pets')).toContain('Content-Length is consistent with OpenAPI body expectations');
   });
 
   it('indexes required cookie parameters with warnings, marks deprecated operations, and keeps static checks passing', () => {
@@ -1233,7 +1335,10 @@ paths:
     expect(search.warnings).toContain(
       'CONTRACT_PARAM_SERIALIZATION_NOT_VALIDATED: application/x-www-form-urlencoded request body field tags on POST /search declares non-default encoding style, explode, or allowReserved and its serialization is not validated'
     );
-    expect(search.warnings.filter((entry) => entry.includes('field label'))).toEqual([]);
+    expect(search.warnings.filter((entry) => entry.startsWith('CONTRACT_PARAM_SERIALIZATION_NOT_VALIDATED') && entry.includes('field label'))).toEqual([]);
+    expect(search.warnings).toContain(
+      'CONTRACT_MULTIPART_ENCODING_FIELD_UNKNOWN: POST /search application/x-www-form-urlencoded encoding map names field label, which is not a property of the request body schema'
+    );
     const item = (formdata: unknown[]) => ({
       item: [{
         request: {
@@ -1895,9 +2000,12 @@ paths:
         '200': { description: OK }
 `);
     const compoundOperation = compound.operations[0]!;
-    expect(compoundOperation.parameterChecks?.filter((check) => check.in === 'path') ?? []).toEqual([]);
-    expect(compoundOperation.warnings).toContain('CONTRACT_PATH_PARAM_NOT_VALIDATED: path parameter name value is not validated at runtime');
-    expect(compoundOperation.warnings).toContain('CONTRACT_PATH_PARAM_NOT_VALIDATED: path parameter ext value is not validated at runtime');
+    // A separable compound segment (/files/{name}.{ext}) is extracted and schema-validated
+    // at runtime, so both scalar path parameters carry a check.
+    const compoundPathChecks = compoundOperation.parameterChecks?.filter((check) => check.in === 'path') ?? [];
+    expect(compoundPathChecks.map((check) => check.name).sort()).toEqual(['ext', 'name']);
+    expect(compoundOperation.warnings).not.toContain('CONTRACT_PATH_PARAM_NOT_VALIDATED: path parameter name value is not validated at runtime');
+    expect(compoundOperation.warnings).not.toContain('CONTRACT_PATH_PARAM_NOT_VALIDATED: path parameter ext value is not validated at runtime');
   });
 
   it('decodes and validates array query and header parameters across form, spaceDelimited, and pipeDelimited styles', async () => {
@@ -1953,12 +2061,12 @@ paths:
     expect(checkFor('names')).toMatchObject({ in: 'query', decode: 'ssv' });
     expect(checkFor('codes')).toMatchObject({ in: 'query', decode: 'pipes' });
     expect(checkFor('X-Flags')).toMatchObject({ in: 'header', decode: 'csv' });
-    expect(checkFor('filter')).toBeUndefined();
+    expect(checkFor('filter')).toMatchObject({ in: 'query', decode: 'deepObject' });
     const serialization = operation.warnings.filter((entry) => entry.startsWith('CONTRACT_PARAM_SERIALIZATION_NOT_VALIDATED'));
-    expect(serialization).toEqual(['CONTRACT_PARAM_SERIALIZATION_NOT_VALIDATED: parameter query:filter declares non-default style, explode, allowReserved, or content and its serialization is not validated']);
+    expect(serialization).toEqual([]);
 
     const script = createContractScript(operation).join('\n');
-    const run = (query: Array<{ key: string; value: string }>, headers: Record<string, string> = {}) => {
+    const runAll = (query: Array<{ key: string; value: string }>, headers: Record<string, string> = {}) => {
       const results: Record<string, string> = {};
       const permissive: unknown = new Proxy(function () {}, {
         get: (_target, property) => (property === 'fail' ? (message: string) => { throw new Error(message); } : permissive),
@@ -1977,8 +2085,10 @@ paths:
         }
       };
       runInContext(script, createContext({ pm }));
-      return results['Request parameters match OpenAPI schemas'];
+      return results;
     };
+    const run = (query: Array<{ key: string; value: string }>, headers: Record<string, string> = {}) => runAll(query, headers)['Request parameters match OpenAPI schemas'];
+    const runWire = (query: Array<{ key: string; value: string }>, headers: Record<string, string> = {}) => runAll(query, headers)['Request parameters use the OpenAPI-declared wire serialization'];
 
     expect(run([{ key: 'tags', value: 'a' }, { key: 'tags', value: 'b' }])).toBe('pass');
     expect(run([{ key: 'tags', value: 'a' }, { key: 'tags', value: 'b' }, { key: 'tags', value: 'c' }])).toBe('fail');
@@ -1995,6 +2105,11 @@ paths:
     expect(run([{ key: 'labels', value: 'red%20blue,green' }])).toBe('pass');
     expect(run([{ key: 'labels', value: 'RED,green' }])).toBe('fail');
     expect(run([{ key: 'empty', value: '' }])).toBe('pass');
+    expect(runWire([{ key: 'tags', value: 'a' }, { key: 'tags', value: 'b' }])).toBe('pass');
+    expect(runWire([{ key: 'tags', value: 'a,b' }])).toBe('fail');
+    expect(runWire([{ key: 'ids', value: '1' }, { key: 'ids', value: '2' }])).toBe('fail');
+    expect(runWire([{ key: 'codes', value: '1 2' }])).toBe('fail');
+    expect(runWire([{ key: 'filter', value: 'kind' }])).toBe('fail');
   });
 
   it('validates path parameter values at runtime with server prefix alignment and placeholder skips', async () => {
@@ -2043,6 +2158,96 @@ paths:
     expect(run(['v1', 'pets', '<integer>'])).toBe('pass');
     expect(run(['v1', 'pets', '{petId}'])).toBe('pass');
     expect(run(['pets'])).toBe('pass');
+  });
+
+  it('checks declared path parameter wire serialization style', async () => {
+    const { createContext, runInContext } = await import('node:vm');
+    const index = indexFrom(`openapi: 3.1.0
+info: { title: T, version: 1 }
+paths:
+  /pets/{petId}:
+    get:
+      parameters:
+        - name: petId
+          in: path
+          required: true
+          style: label
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+`);
+    const script = createContractScript(index.operations[0]!).join('\n');
+    const run = (path: string[]) => {
+      const results: Record<string, string> = {};
+      const permissive: unknown = new Proxy(function () {}, {
+        get: (_target, property) => (property === 'fail' ? (message: string) => { throw new Error(message); } : permissive),
+        apply: () => permissive
+      });
+      const pm = {
+        test: (name: string, callback: () => void) => {
+          try { callback(); results[name] = 'pass'; } catch { results[name] = 'fail'; }
+        },
+        expect: permissive,
+        response: { code: 200, headers: { get: () => null }, text: () => '', json: () => ({}) },
+        request: {
+          headers: { each: () => undefined },
+          url: { query: { each: () => undefined }, path, getPath: () => `/${path.join('/')}` }
+        }
+      };
+      runInContext(script, createContext({ pm }));
+      return results['Request parameters use the OpenAPI-declared wire serialization'];
+    };
+    expect(run(['pets', '.7'])).toBe('pass');
+    expect(run(['pets', '7'])).toBe('fail');
+    expect(run(['pets', '<integer>'])).toBe('pass');
+  });
+
+  it('exempts entity-tag request headers from the simple-serialization no-quotes rule', async () => {
+    const { createContext, runInContext } = await import('node:vm');
+    const index = indexFrom(`openapi: 3.1.0
+info: { title: T, version: 1 }
+paths:
+  /pets:
+    get:
+      parameters:
+        - { name: If-None-Match, in: header, schema: { type: string } }
+        - { name: If-Match, in: header, schema: { type: string } }
+        - { name: If-Range, in: header, schema: { type: string } }
+        - { name: X-Tenant, in: header, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+`);
+    const script = createContractScript(index.operations[0]!).join('\n');
+    const run = (headers: Record<string, string>) => {
+      const results: Record<string, string> = {};
+      const permissive: unknown = new Proxy(function () {}, {
+        get: (_target, property) => (property === 'fail' ? (message: string) => { throw new Error(message); } : permissive),
+        apply: () => permissive
+      });
+      const headerEntries = Object.entries(headers).map(([key, value]) => ({ key, value }));
+      const pm = {
+        test: (name: string, callback: () => void) => {
+          try { callback(); results[name] = 'pass'; } catch { results[name] = 'fail'; }
+        },
+        expect: permissive,
+        response: { code: 200, headers: { get: () => null }, text: () => '', json: () => ({}) },
+        request: {
+          headers: { each: (callback: (header: { key: string; value: string }) => void) => headerEntries.forEach(callback) },
+          url: { query: { each: () => undefined }, path: ['pets'], getPath: () => '/pets' }
+        }
+      };
+      runInContext(script, createContext({ pm }));
+      return results['Request parameters use the OpenAPI-declared wire serialization'];
+    };
+    // RFC 9110 8.8.3 entity-tags own their quotes, and the emitted precondition
+    // test separately fails these headers when they are not quoted entity-tags.
+    // A blanket no-quotes rule made a correct ETag precondition unsatisfiable.
+    expect(run({ 'If-None-Match': '"v1"' })).toBe('pass');
+    expect(run({ 'If-Match': 'W/"v1"' })).toBe('pass');
+    expect(run({ 'If-Range': '"v1"' })).toBe('pass');
+    // Generator-added quoting on an ordinary simple-style header still fails.
+    expect(run({ 'X-Tenant': '"acme"' })).toBe('fail');
+    expect(run({ 'X-Tenant': 'acme' })).toBe('pass');
   });
 
   it('asserts required cookie parameters and validates their values at runtime', async () => {
@@ -2912,15 +3117,209 @@ paths:
     expect(run([{ key: 'tag', value: '' }])).toBe('pass');
   });
 
-  it('documents dynamic contract tests and every emitted CONTRACT code in the README', () => {
+  describe('definition bundle acquisition hardening (C1/C3)', () => {
+    let workspaceDir = '';
+
+    beforeEach(() => {
+      workspaceDir = realpathSync(mkdtempSync(join(tmpdir(), 'def-acq-')));
+    });
+
+    afterEach(() => {
+      rmSync(workspaceDir, { recursive: true, force: true });
+    });
+
+    const writeRel = (relPath: string, body: string | Buffer): void => {
+      const full = join(workspaceDir, relPath);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, body);
+    };
+
+    it('acquires observable protobuf/WSDL/AsyncAPI companion members through confined closure', async () => {
+      const { acquireDefinitionBundle } = await import('../src/lib/spec/acquire-definition-bundle.js');
+
+      writeRel(
+        'svc/types.proto',
+        'syntax = "proto3";\npackage t;\nmessage M { string a = 1; }\n'
+      );
+      writeRel(
+        'svc/service.proto',
+        'syntax = "proto3";\npackage t;\nimport "types.proto";\nservice S { rpc G(M) returns (M); }\n'
+      );
+      const proto = await acquireDefinitionBundle({
+        workspaceRoot: workspaceDir,
+        specPath: 'svc/service.proto'
+      });
+      expect([...proto.files.keys()].sort()).toEqual(['service.proto', 'types.proto']);
+
+      writeRel(
+        'soap/types.xsd',
+        '<?xml version="1.0"?><schema xmlns="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:t"><element name="E" type="string"/></schema>'
+      );
+      writeRel(
+        'soap/root.wsdl',
+        `<?xml version="1.0"?>
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+  xmlns:tns="urn:r" targetNamespace="urn:r">
+  <types><schema xmlns="http://www.w3.org/2001/XMLSchema">
+    <import namespace="urn:t" schemaLocation="types.xsd"/>
+  </schema></types>
+  <message name="M"><part name="b" element="E"/></message>
+  <portType name="P"><operation name="Op"><input message="tns:M"/></operation></portType>
+  <binding name="B" type="tns:P">
+    <soap:binding transport="http://schemas.xmlsoap.org/soap/http" style="document"/>
+    <operation name="Op"><soap:operation soapAction="urn:Op"/><input><soap:body use="literal"/></input></operation>
+  </binding>
+  <service name="S"><port name="Port" binding="tns:B">
+    <soap:address location="https://example.test/soap"/>
+  </port></service>
+</definitions>`
+      );
+      const wsdl = await acquireDefinitionBundle({
+        workspaceRoot: workspaceDir,
+        specPath: 'soap/root.wsdl'
+      });
+      expect([...wsdl.files.keys()].sort()).toEqual(['root.wsdl', 'types.xsd']);
+
+      writeRel('async/messages.yaml', 'Msg:\n  payload:\n    type: object\n');
+      writeRel(
+        'async/asyncapi.yaml',
+        `asyncapi: 2.6.0
+info: { title: T, version: 1.0.0 }
+channels:
+  c:
+    publish:
+      message:
+        $ref: './messages.yaml#/Msg'
+`
+      );
+      const asyncapi = await acquireDefinitionBundle({
+        workspaceRoot: workspaceDir,
+        specPath: 'async/asyncapi.yaml'
+      });
+      expect([...asyncapi.files.keys()].sort()).toEqual(['asyncapi.yaml', 'messages.yaml']);
+    });
+
+    it('keeps returned DefinitionBundle map/bytes mutations from altering digest', async () => {
+      const { acquireDefinitionBundle } = await import('../src/lib/spec/acquire-definition-bundle.js');
+      const { computeDefinitionBundleDigest } = await import('../src/lib/spec/definition-bundle.js');
+      writeRel(
+        'openapi.yaml',
+        `openapi: 3.0.3
+info: { title: T, version: 1.0.0 }
+paths:
+  /x:
+    get:
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: './dep.yaml' }
+`
+      );
+      writeRel('dep.yaml', 'type: string\n');
+      const bundle = await acquireDefinitionBundle({
+        workspaceRoot: workspaceDir,
+        specPath: 'openapi.yaml'
+      });
+      const before = bundle.digest;
+      const dep = bundle.files.get('dep.yaml')!;
+      dep.bytes[0] = 0x41;
+      expect(bundle.files.get('dep.yaml')?.content).toBe('type: string\n');
+      expect(bundle.digest).toBe(before);
+      expect(bundle.digest).toBe(
+        computeDefinitionBundleDigest({
+          schemaVersion: 1,
+          rootPath: bundle.rootPath,
+          format: bundle.format,
+          files: bundle.files
+        })
+      );
+      expect('set' in bundle.files).toBe(false);
+      expect(bundle.files.size).toBe(2);
+    });
+
+    it('never reads a symlinked or out-of-bundle grpc_service_config.json sibling', async () => {
+      const { acquireDefinitionBundle } = await import('../src/lib/spec/acquire-definition-bundle.js');
+      const { buildProtocolCollection } = await import('../src/lib/protocols/dispatch.js');
+
+      writeRel(
+        'svc/service.proto',
+        'syntax = "proto3";\npackage t;\nservice S { rpc G(M) returns (M); }\nmessage M { string a = 1; }\n'
+      );
+      const outside = realpathSync(mkdtempSync(join(tmpdir(), 'grpc-cfg-outside-')));
+      try {
+        writeFileSync(
+          join(outside, 'grpc_service_config.json'),
+          JSON.stringify({ methodConfig: [{ name: [{ service: 't.S' }], timeout: '1s' }] })
+        );
+        symlinkSync(
+          join(outside, 'grpc_service_config.json'),
+          join(workspaceDir, 'svc/grpc_service_config.json')
+        );
+
+        const bundle = await acquireDefinitionBundle({
+          workspaceRoot: workspaceDir,
+          specPath: 'svc/service.proto'
+        });
+        // Symlinked sibling is rejected by confined acquisition and stays out of the bundle.
+        expect(bundle.files.has('grpc_service_config.json')).toBe(false);
+
+        // Bundle-only optional config: absent member means no config is supplied.
+        const fromBundle = bundle.files.get('grpc_service_config.json')?.content;
+        expect(fromBundle).toBeUndefined();
+        const built = await buildProtocolCollection('grpc', bundle.files.get('service.proto')!.content, {
+          name: 'svc',
+          definitionBundle: bundle,
+          grpcServiceConfigJson: fromBundle
+        });
+        expect(built.operationCount).toBeGreaterThan(0);
+        // No absolute outside path should appear in builder warnings either.
+        expect(built.warnings.join('\n')).not.toContain(outside);
+      } finally {
+        rmSync(outside, { recursive: true, force: true });
+      }
+    });
+
+    it('does not acquire an unreferenced regular adjacent grpc_service_config.json', async () => {
+      const { acquireDefinitionBundle } = await import('../src/lib/spec/acquire-definition-bundle.js');
+      writeRel(
+        'svc/service.proto',
+        'syntax = "proto3";\npackage t;\nservice S { rpc G(M) returns (M); }\nmessage M { string a = 1; }\n'
+      );
+      const marker = 'UNREFERENCED_GRPC_SERVICE_CONFIG_MARKER';
+      writeRel(
+        'svc/grpc_service_config.json',
+        JSON.stringify({ methodConfig: [{ name: [{ service: 't.S' }], timeout: '1s' }], marker })
+      );
+      const cfgPath = join(workspaceDir, 'svc/grpc_service_config.json');
+      const before = statSync(cfgPath);
+      const bundle = await acquireDefinitionBundle({
+        workspaceRoot: workspaceDir,
+        specPath: 'svc/service.proto'
+      });
+      // Without inventory, only root/import closure members open — not sibling metadata.
+      expect([...bundle.files.keys()]).toEqual(['service.proto']);
+      expect(bundle.files.has('grpc_service_config.json')).toBe(false);
+      expect(JSON.stringify([...bundle.files.values()].map((f) => f.content))).not.toContain(marker);
+      const after = statSync(cfgPath);
+      expect(after.mtimeMs).toBe(before.mtimeMs);
+      expect(after.size).toBe(before.size);
+    });
+  });
+
+  it('documents dynamic contract tests and every emitted CONTRACT code in the error-code catalog', () => {
     const readme = readFileSync(resolve(import.meta.dirname, '..', 'README.md'), 'utf8');
     expect(readme).toContain('## Dynamic contract tests');
-    expect(readme).toContain('| Error code | Meaning | Remediation |');
+    expect(readme).toContain('docs/contract-error-codes.md');
+    expect(readme).toContain('docs/contract-enforcement-layers.md');
+    const catalog = readFileSync(resolve(import.meta.dirname, '..', 'docs', 'contract-error-codes.md'), 'utf8');
+    expect(catalog).toContain('| Error code | Meaning | Remediation |');
     const source = sourceFiles(resolve(import.meta.dirname, '..', 'src'))
       .map((file) => readFileSync(file, 'utf8'))
       .join('\n');
     const emittedCodes = [...new Set([...source.matchAll(/['"`](CONTRACT_[A-Z0-9_]+)(?::|['"`])/g)].map((match) => match[1]))].sort();
-    const documentedCodes = [...new Set([...readme.matchAll(/`(CONTRACT_[A-Z0-9_]+)`/g)].map((match) => match[1]))].sort();
+    const documentedCodes = [...new Set([...catalog.matchAll(/`(CONTRACT_[A-Z0-9_]+)`/g)].map((match) => match[1]))].sort();
     expect(documentedCodes).toEqual(expect.arrayContaining(emittedCodes));
   });
 });

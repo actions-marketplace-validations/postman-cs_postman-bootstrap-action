@@ -26,7 +26,7 @@ const packageManifest = JSON.parse(
 ) as {
   description: string;
   main: string;
-  scripts: { build: string };
+  scripts: Record<string, string>;
 };
 const contractSmokeWorkflowText = readFileSync(
   resolve(repoRoot, '.github/workflows/contract-smoke.yml'),
@@ -50,16 +50,49 @@ describe('bootstrap action contract', () => {
     expect(Object.keys(actionManifest.outputs)).toEqual(contractOutputNames);
   });
 
+  it('declares working-directory as an optional default-off input', () => {
+    expect(bootstrapActionContract.inputs['working-directory']).toMatchObject({
+      required: false,
+      default: ''
+    });
+    expect(actionManifest.inputs['working-directory']).toMatchObject({
+      required: false,
+      default: ''
+    });
+  });
+
+  it('accepts PMAK only as an optional access-token mint credential', () => {
+    expect(contractInputNames).toContain('postman-access-token');
+    expect(actionManifest.inputs['postman-access-token']).toMatchObject({ required: false });
+    expect(contractInputNames).toContain('postman-api-key');
+    expect(actionManifest.inputs['postman-api-key']).toMatchObject({ required: false });
+  });
+
   it('keeps the action metadata on the committed Node 24 bundle', () => {
     expect(actionManifest.runs).toEqual({
       using: 'node24',
       main: 'dist/action.cjs'
     });
     expect(packageManifest.main).toBe('dist/index.cjs');
-    expect(packageManifest.scripts.build).toContain('src/index.ts --bundle');
-    expect(packageManifest.scripts.build).toContain('--outfile=dist/index.cjs');
-    expect(packageManifest.scripts.build).toContain('src/main.ts --bundle');
-    expect(packageManifest.scripts.build).toContain('--outfile=dist/action.cjs');
+    expect(packageManifest.scripts.bundle).toContain('src/index.ts --bundle');
+    expect(packageManifest.scripts.bundle).toContain('--outfile=dist/index.cjs');
+    expect(packageManifest.scripts.bundle).toContain('src/main.ts --bundle');
+    expect(packageManifest.scripts.bundle).toContain('--outfile=dist/action.cjs');
+    expect(packageManifest.scripts.bundle).toContain('--banner:js="#!/usr/bin/env node"');
+    expect(packageManifest.scripts.bundle).toContain("process.platform!=='win32'");
+    expect(packageManifest.scripts.bundle).toContain("chmodSync('dist/cli.cjs',0o755)");
+    expect(packageManifest.scripts.build.match(/npm run typecheck/g) ?? []).toHaveLength(1);
+    expect(packageManifest.scripts.build.match(/npm run bundle/g) ?? []).toHaveLength(1);
+    expect(packageManifest.scripts['verify:dist:shape']).toBe(
+      'node scripts/verify-dist-artifact.mjs'
+    );
+    expect(packageManifest.scripts['verify:dist:parity']).toBe(
+      'git diff --ignore-space-at-eol --text --exit-code -- dist'
+    );
+    expect(packageManifest.scripts['verify:dist:assert']).toBe(
+      'npm run verify:dist:shape && npm run verify:dist:parity'
+    );
+    expect(packageManifest.scripts['verify:dist']).toBe('npm run build && npm run verify:dist:assert');
   });
 
   it('keeps integration-backend internal: contract and runtime resolve to bifrost while the manifest omits a visible default', () => {
@@ -72,6 +105,13 @@ describe('bootstrap action contract', () => {
   });
 
   it('defaults lifecycle controls in contract, manifest, and runtime', () => {
+    expect(bootstrapActionContract.inputs['onboarding-scope']).toMatchObject({
+      default: 'full', allowedValues: ['full', 'spec-only', 'spec-with-additional-collections']
+    });
+    expect([actionManifest.inputs['onboarding-scope'].default, resolveInputs({}).onboardingScope,
+      resolveInputs({ INPUT_ADDITIONAL_COLLECTIONS_DIR: 'postman/curated', INPUT_ONBOARDING_SCOPE:
+        'spec-with-additional-collections' }).onboardingScope
+    ]).toEqual(['full', 'full', 'spec-with-additional-collections']);
     expect(bootstrapActionContract.inputs['sync-examples'].default).toBe('true');
     expect(bootstrapActionContract.inputs['sync-examples'].allowedValues).toEqual([
       'true',
@@ -99,6 +139,47 @@ describe('bootstrap action contract', () => {
 
   });
 
+  it('defaults collection-update-strategy to whole and accepts only the rollback strategies', () => {
+    expect(bootstrapActionContract.inputs['collection-update-strategy']).toMatchObject({
+      required: false,
+      default: 'whole',
+      allowedValues: ['auto', 'whole']
+    });
+    expect(actionManifest.inputs['collection-update-strategy']).toMatchObject({
+      required: false,
+      default: 'whole'
+    });
+    expect(resolveInputs({}).collectionUpdateStrategy).toBe('whole');
+    expect(resolveInputs({ INPUT_COLLECTION_UPDATE_STRATEGY: 'auto' }).collectionUpdateStrategy).toBe('auto');
+    expect(() => resolveInputs({ INPUT_COLLECTION_UPDATE_STRATEGY: 'unsupported' }))
+      .toThrow(/Unsupported collection-update-strategy/);
+  });
+
+  it('resolves token-mint and access-token credentials with INPUT_ taking precedence', () => {
+    // Plain-env fallback supports Jenkins `withCredentials` without the INPUT_ prefix.
+    const fromPlain = resolveInputs({
+      POSTMAN_API_KEY: 'pmak-plain',
+      POSTMAN_ACCESS_TOKEN: 'pat-plain'
+    });
+    expect(fromPlain.postmanApiKey).toBe('pmak-plain');
+    expect(fromPlain.postmanAccessToken).toBe('pat-plain');
+
+    // An explicit INPUT_ (kebab flag / action input) wins over the plain-env fallback.
+    const inputWins = resolveInputs({
+      INPUT_POSTMAN_API_KEY: 'pmak-input',
+      POSTMAN_API_KEY: 'pmak-plain',
+      INPUT_POSTMAN_ACCESS_TOKEN: 'pat-input',
+      POSTMAN_ACCESS_TOKEN: 'pat-plain'
+    });
+    expect(inputWins.postmanApiKey).toBe('pmak-input');
+    expect(inputWins.postmanAccessToken).toBe('pat-input');
+
+    // Credential-free branch-gated validation remains supported.
+    const none = resolveInputs({});
+    expect(none.postmanApiKey).toBe('');
+    expect(none.postmanAccessToken).toBeUndefined();
+  });
+
   it('preserves legacy boolean aliases while rejecting unknown values', () => {
     expect(resolveInputs({ INPUT_SYNC_EXAMPLES: '1' }).syncExamples).toBe(true);
     expect(resolveInputs({ INPUT_SYNC_EXAMPLES: 'yes' }).syncExamples).toBe(true);
@@ -111,6 +192,8 @@ describe('bootstrap action contract', () => {
   });
 
   it('rejects unsupported lifecycle control values instead of silently falling back', () => {
+    expect(() => resolveInputs({ INPUT_ONBOARDING_SCOPE: 'unsupported' }))
+      .toThrow(/Unsupported onboarding-scope/);
     expect(() => resolveInputs({ INPUT_COLLECTION_SYNC_MODE: 'unsupported' }))
       .toThrow(/Unsupported collection-sync-mode/);
     expect(() => resolveInputs({ INPUT_SPEC_SYNC_MODE: 'reuse' }))
@@ -142,7 +225,7 @@ describe('bootstrap action contract', () => {
       .toThrow(/Unsupported request-name-source/);
   });
 
-  it('selects Postman endpoint profiles from postman-stack and postman-region inputs', () => {
+  it('selects access-token gateway endpoint profiles from postman-stack and postman-region inputs', () => {
     expect(bootstrapActionContract.inputs['postman-stack'].default).toBe('prod');
     expect(bootstrapActionContract.inputs['postman-stack'].allowedValues).toEqual(['prod', 'beta']);
     expect(bootstrapActionContract.inputs['postman-region'].default).toBe('us');
@@ -156,26 +239,20 @@ describe('bootstrap action contract', () => {
     expect(prod.postmanApiBase).toBe('https://api.getpostman.com');
     expect(prod.postmanBifrostBase).toBe('https://bifrost-premium-https-v4.gw.postman.com');
     expect(prod.postmanGatewayBase).toBe('https://gateway.postman.com');
-    expect(prod.postmanCliInstallUrl).toBe('https://dl-cli.pstmn.io/install/unix.sh');
 
     const beta = resolveInputs({ INPUT_POSTMAN_STACK: 'beta' });
     expect(beta.postmanStack).toBe('beta');
     expect(beta.postmanApiBase).toBe('https://api.getpostman-beta.com');
     expect(beta.postmanBifrostBase).toBe('https://bifrost-https-v4.gw.postman-beta.com');
     expect(beta.postmanGatewayBase).toBe('https://gateway.postman-beta.com');
-    expect(beta.postmanCliInstallUrl).toBe('https://dl-cli.pstmn-beta.io/install/unix.sh');
 
     const betaWithLegacyOverrides = resolveInputs({
       INPUT_POSTMAN_STACK: 'beta',
-      INPUT_POSTMAN_API_BASE: 'https://override.example.com',
       INPUT_POSTMAN_BIFROST_BASE: 'https://override.example.com',
-      INPUT_POSTMAN_GATEWAY_BASE: 'https://override.example.com',
-      INPUT_POSTMAN_CLI_INSTALL_URL: 'https://override.example.com/install.sh'
+      INPUT_POSTMAN_GATEWAY_BASE: 'https://override.example.com'
     });
-    expect(betaWithLegacyOverrides.postmanApiBase).toBe(beta.postmanApiBase);
     expect(betaWithLegacyOverrides.postmanBifrostBase).toBe(beta.postmanBifrostBase);
     expect(betaWithLegacyOverrides.postmanGatewayBase).toBe(beta.postmanGatewayBase);
-    expect(betaWithLegacyOverrides.postmanCliInstallUrl).toBe(beta.postmanCliInstallUrl);
 
     const eu = resolveInputs({ INPUT_POSTMAN_REGION: 'eu' });
     expect(eu.postmanRegion).toBe('eu');
@@ -202,6 +279,72 @@ describe('bootstrap action contract', () => {
         INPUT_INTEGRATION_BACKEND: 'custom'
       })
     ).toThrow(/Unsupported integration-backend/);
+  });
+
+  it('places optional spec-files-json immediately after spec-path with empty default', () => {
+    const contractNames = contractInputNames;
+    const manifestNames = Object.keys(actionManifest.inputs);
+    expect(contractNames.indexOf('spec-files-json')).toBe(contractNames.indexOf('spec-path') + 1);
+    expect(manifestNames.indexOf('spec-files-json')).toBe(manifestNames.indexOf('spec-path') + 1);
+    expect(bootstrapActionContract.inputs['spec-files-json'].default).toBe('');
+    expect(actionManifest.inputs['spec-files-json'].default).toBe('');
+    expect(bootstrapActionContract.inputs['spec-files-json'].description).toMatch(/content-free/i);
+    expect(bootstrapActionContract.inputs['spec-files-json'].description).toMatch(/root must equal spec-path/i);
+    expect(bootstrapActionContract.inputs['spec-files-json'].description).toMatch(/not a directory mode/i);
+    expect(resolveInputs({}).specFilesJson).toBe('');
+  });
+
+  it('forwards raw spec-files-json and rejects inventory combined with spec-url', () => {
+    const inventory = '{"schemaVersion":1,"root":"openapi.yaml"}';
+    const withPath = resolveInputs({
+      INPUT_SPEC_PATH: 'openapi.yaml',
+      INPUT_SPEC_FILES_JSON: inventory
+    });
+    expect(withPath.specPath).toBe('openapi.yaml');
+    expect(withPath.specUrl).toBe('');
+    expect(withPath.specFilesJson).toBe(inventory);
+
+    expect(() =>
+      resolveInputs({
+        INPUT_SPEC_URL: publicSyntheticSpecUrl,
+        INPUT_SPEC_FILES_JSON: inventory
+      })
+    ).toThrow(/CONTRACT_DEFINITION_INVENTORY_WITH_URL/);
+
+    // Legacy mutual exclusion and HTTPS rules remain unchanged when inventory is empty.
+    expect(() =>
+      resolveInputs({
+        INPUT_SPEC_URL: publicSyntheticSpecUrl,
+        INPUT_SPEC_PATH: 'openapi.yaml'
+      })
+    ).toThrow(/not both/);
+    expect(
+      resolveInputs({
+        INPUT_SPEC_URL: publicSyntheticSpecUrl,
+        INPUT_SPEC_FILES_JSON: ''
+      }).specFilesJson
+    ).toBe('');
+  });
+
+  it('readActionInputs wires raw spec-files-json without parsing inventory schema', () => {
+    const inventory = '{"schemaVersion":1,"root":"apis/core/openapi.yaml","not-fully-valid":true}';
+    const getInputCalls: string[] = [];
+    const coreStub = {
+      getInput: (name: string) => {
+        getInputCalls.push(name);
+        const map: Record<string, string> = {
+          'project-name': 'my-api',
+          'spec-path': 'apis/core/openapi.yaml',
+          'spec-files-json': inventory
+        };
+        return map[name] ?? '';
+      },
+      setSecret: () => {}
+    };
+    const inputs = readActionInputs(coreStub);
+    expect(getInputCalls).toContain('spec-files-json');
+    expect(inputs.specPath).toBe('apis/core/openapi.yaml');
+    expect(inputs.specFilesJson).toBe(inventory);
   });
 
   it('rejects non-HTTPS spec URLs', () => {
@@ -285,7 +428,6 @@ describe('bootstrap action contract', () => {
         const map: Record<string, string> = {
           'project-name': 'my-api',
           'spec-url': publicSyntheticSpecUrl,
-          'postman-api-key': 'pmak-test',
           'openapi-version': '3.1',
           'breaking-change-mode': 'previous-spec',
           'breaking-baseline-spec-path': 'specs/baseline.yaml',
@@ -316,7 +458,6 @@ describe('bootstrap action contract', () => {
         const map: Record<string, string> = {
           'project-name': 'my-api',
           'spec-url': publicSyntheticSpecUrl,
-          'postman-api-key': 'pmak-test',
           'postman-region': 'eu'
         };
         return map[name] ?? '';
@@ -326,7 +467,6 @@ describe('bootstrap action contract', () => {
     const inputs = readActionInputs(coreStub);
     expect(inputs.postmanRegion).toBe('eu');
     expect(inputs.postmanStack).toBe('prod');
-    expect(inputs.postmanApiBase).toBe('https://api.eu.postman.com');
     expect(calls.filter((name) => name === 'postman-region')).toHaveLength(1);
     expect(calls.filter((name) => name === 'postman-stack')).toHaveLength(1);
   });
@@ -337,7 +477,6 @@ describe('bootstrap action contract', () => {
         const map: Record<string, string> = {
           'project-name': 'my-api',
           'spec-url': publicSyntheticSpecUrl,
-          'postman-api-key': 'pmak-test',
           'postman-team-id': 'legacy-team'
         };
         return map[name] ?? '';
@@ -401,7 +540,7 @@ describe('bootstrap action contract', () => {
         INPUT_PROJECT_NAME: 'core-payments',
         INPUT_DOMAIN_CODE: 'AF',
         INPUT_SPEC_URL: publicSyntheticSpecUrl,
-        INPUT_POSTMAN_API_KEY: 'pmak-test'
+        INPUT_POSTMAN_ACCESS_TOKEN: 'access-token-test'
       })
     );
 
@@ -410,6 +549,9 @@ describe('bootstrap action contract', () => {
       'workspace-url': '',
       'workspace-name': '[AF] core-payments',
       'spec-id': '',
+      'spec-version-tag': '',
+      'spec-version-url': '',
+      'spec-content-changed': 'false',
       'baseline-collection-id': '',
       'smoke-collection-id': '',
       'contract-collection-id': '',
@@ -418,6 +560,9 @@ describe('bootstrap action contract', () => {
         smoke: '',
         contract: ''
       }),
+      'additional-collections-json': '[]',
+      'prebuilt-collections-json': '',
+      'openapi-operation-ledger-json': '',
       'lint-summary-json': JSON.stringify({
         errors: 0,
         total: 0,
@@ -434,7 +579,9 @@ describe('bootstrap action contract', () => {
         mode: 'off',
         status: 'skipped',
         summaryPath: ''
-      })
+      }),
+      'sync-status': '',
+      'branch-decision': ''
     });
   });
 
@@ -470,7 +617,6 @@ describe('bootstrap action contract', () => {
         const map: Record<string, string> = {
           'project-name': 'my-api',
           'spec-url': publicSyntheticSpecUrl,
-          'postman-api-key': 'pmak-test',
           'credential-preflight': 'enforce'
         };
         return map[name] ?? '';

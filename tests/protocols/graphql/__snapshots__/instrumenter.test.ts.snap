@@ -1,0 +1,1442 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`instrumentGraphQLCollection > matches the golden snapshot of generated assertions 1`] = `
+[
+  {
+    "exec": "var gqlBody = (function () { try { return pm.response.json() || {}; } catch (e) { return {}; } })();
+var gqlContentType = ((pm.response.headers && pm.response.headers.get && pm.response.headers.get("Content-Type")) || "").toLowerCase();
+var gqlMediaType = gqlContentType.split(";")[0].trim();
+var gqlHasRequestSurface = !!(pm.request && pm.request.body && pm.request.headers && typeof pm.request.headers.get === "function");
+var gqlRequestContentType = gqlHasRequestSurface ? ((pm.request.headers && pm.request.headers.get && pm.request.headers.get("Content-Type")) || "").toLowerCase() : "";
+var gqlRequestMediaType = gqlRequestContentType.split(";")[0].trim();
+var gqlRequestNormalizeMap = function (value, label) {
+    if (value === undefined) return { ok: true, value: undefined };
+    if (value === null) return { ok: true, value: null };
+    if (typeof value === "string") {
+        if (!value.trim()) return { ok: true, value: {} };
+        try { value = JSON.parse(value); }
+        catch (e) { return { ok: false, error: label + " must be valid JSON when supplied as a string: " + String((e && e.message) || e || "invalid JSON") }; }
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: label + " must be a JSON object map when present" };
+    return { ok: true, value: value };
+};
+var gqlRequestParsed = (function () {
+    if (!gqlHasRequestSurface) return { payload: null, error: "", unavailable: true };
+    var body = (pm.request && pm.request.body) || {};
+    var payload = null;
+    if (body && typeof body === "object" && body.graphql && typeof body.graphql === "object" && !Array.isArray(body.graphql)) {
+        payload = {};
+        Object.keys(body.graphql).forEach(function (key) { payload[key] = body.graphql[key]; });
+    } else if (typeof body.raw === "string") {
+        if (!body.raw.trim()) return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+        try { payload = JSON.parse(body.raw); }
+        catch (e) { return { payload: null, error: "GraphQL POST requests must carry valid JSON: " + String((e && e.message) || e || "invalid JSON") }; }
+    } else if (body && typeof body.raw === "object" && body.raw !== null && !Array.isArray(body.raw)) {
+        payload = body.raw;
+    } else {
+        return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { payload: null, error: "GraphQL POST request body must be a JSON object" };
+    var vars = gqlRequestNormalizeMap(payload.variables, "GraphQL request variables");
+    if (!vars.ok) return { payload: null, error: vars.error };
+    if (vars.value !== undefined) payload.variables = vars.value;
+    var extensions = gqlRequestNormalizeMap(payload.extensions, "GraphQL request extensions");
+    if (!extensions.ok) return { payload: null, error: extensions.error };
+    if (extensions.value !== undefined) payload.extensions = extensions.value;
+    return { payload: payload, error: "", unavailable: false };
+})();
+var gqlRequestPayload = gqlRequestParsed.payload;
+var gqlRequestPayloadError = gqlRequestParsed.error;
+var gqlRequestPayloadUnavailable = !!gqlRequestParsed.unavailable;
+var gqlRequestVariables = (gqlRequestPayload && gqlRequestPayload.variables && typeof gqlRequestPayload.variables === "object" && !Array.isArray(gqlRequestPayload.variables)) ? gqlRequestPayload.variables : {};
+var gqlLegacyUntrusted = gqlMediaType === "application/json" && pm.response.code !== 200;
+pm.test("[query lineByMsisdn] HTTP transport is ok", function () {
+    pm.expect(pm.response.code, "GraphQL responses are HTTP 200 even when the data field carries errors").to.be.below(500);
+});
+pm.test("[query lineByMsisdn] GraphQL POST request uses application/json", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (String((pm.request && pm.request.method) || "").toUpperCase() !== "POST") pm.expect.fail("generated GraphQL operation items must use HTTP POST");
+    if (gqlRequestMediaType !== "application/json") pm.expect.fail("GraphQL POST requests must use Content-Type application/json; got " + (gqlRequestMediaType || "<missing>"));
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlRequestContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") pm.expect.fail("GraphQL POST requests must use UTF-8 when a charset is declared; got " + charsetMatch[1]);
+});
+pm.test("[query lineByMsisdn] GraphQL POST request body matches the JSON request shape", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var payload = gqlRequestPayload;
+    var extraKeys = Object.keys(payload).filter(function (key) { return key !== "query" && key !== "operationName" && key !== "variables" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("GraphQL POST request JSON may only contain query, operationName, variables, and extensions; got extra keys: " + extraKeys.join(", "));
+    if (typeof payload.query !== "string" || !payload.query.trim()) pm.expect.fail("GraphQL POST request JSON must contain a non-empty string query");
+    if (payload.operationName !== undefined && payload.operationName !== null && typeof payload.operationName !== "string") pm.expect.fail("GraphQL request operationName must be a string when present");
+    if (payload.variables !== undefined && payload.variables !== null && (typeof payload.variables !== "object" || Array.isArray(payload.variables))) pm.expect.fail("GraphQL request variables must be a JSON object map when present");
+    if (payload.extensions !== undefined && payload.extensions !== null && (typeof payload.extensions !== "object" || Array.isArray(payload.extensions))) pm.expect.fail("GraphQL request extensions must be a JSON object map when present");
+});
+pm.test("[query lineByMsisdn] GraphQL-over-HTTP media type and status are consistent", function () {
+    var mediaType = gqlMediaType;
+    if (!mediaType) { pm.expect.fail("GraphQL-over-HTTP responses must declare their media type in a Content-Type header (GraphQL-over-HTTP 6.4)"); }
+    if (mediaType !== "application/graphql-response+json" && mediaType !== "application/json") { pm.expect.fail("GraphQL-over-HTTP responses use application/graphql-response+json or application/json; got: " + (mediaType || "<missing>")); }
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") { pm.expect.fail("GraphQL-over-HTTP responses must be encoded in UTF-8 (GraphQL-over-HTTP 6.4); got charset " + charsetMatch[1]); }
+    if (!charsetMatch) { console.warn("[query lineByMsisdn] the response Content-Type omits an explicit charset; UTF-8 is assumed (GraphQL-over-HTTP 6.4, SHOULD)"); }
+    var accept = ((pm.request && pm.request.headers && pm.request.headers.get && pm.request.headers.get("Accept")) || "").toLowerCase();
+    if (accept && mediaType) {
+        var acceptable = accept.split(",").map(function (entry) { return entry.split(";")[0].trim(); }).filter(function (entry) { return entry.length > 0; });
+        if (acceptable.length > 0 && acceptable.indexOf(mediaType) === -1 && acceptable.indexOf("*/*") === -1 && acceptable.indexOf("application/*") === -1) { pm.expect.fail("the response media type " + mediaType + " was not offered in the request Accept header (" + accept + ") (GraphQL-over-HTTP 6.1)"); }
+    }
+    var wellFormed = gqlBody.data !== undefined || Array.isArray(gqlBody.errors);
+    if (mediaType === "application/graphql-response+json" && pm.response.code >= 200 && pm.response.code < 300 && !wellFormed) { pm.expect.fail("application/graphql-response+json forbids a 2xx status when the body is not a well-formed GraphQL response"); }
+    if (mediaType === "application/graphql-response+json" && !Object.prototype.hasOwnProperty.call(gqlBody, "data") && !(pm.response.code >= 400 && pm.response.code < 600)) { pm.expect.fail("application/graphql-response+json request-error results (no data entry) must use a 4xx or 5xx status (GraphQL-over-HTTP 6.4.2); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !(pm.response.code >= 200 && pm.response.code < 300)) { pm.expect.fail("an application/graphql-response+json response with non-null data must use a 2xx status (GraphQL-over-HTTP 6.4.1); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !Array.isArray(gqlBody.errors) && pm.response.code !== 200) { console.warn("[query lineByMsisdn] a fully successful GraphQL response should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && Array.isArray(gqlBody.errors) && gqlBody.errors.length > 0 && pm.response.code !== 294) { console.warn("[query lineByMsisdn] a partial-success GraphQL response (data with field errors) may use draft status 294 (GraphQL-over-HTTP status guidance, SHOULD-level); got status " + pm.response.code); }
+    if (mediaType === "application/json" && gqlBody.data !== undefined && gqlBody.data !== null && pm.response.code !== 200) { pm.expect.fail("a GraphQL response carrying data over application/json must be HTTP 200; got " + pm.response.code); }
+    if (mediaType === "application/json" && wellFormed && pm.response.code !== 200) { console.warn("[query lineByMsisdn] a well-formed GraphQL response over legacy application/json should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+});
+pm.test("[query lineByMsisdn] legacy application/json non-200 responses are not trusted as GraphQL", function () {
+    if (!gqlLegacyUntrusted) return;
+    pm.expect.fail("HTTP " + pm.response.code + " with Content-Type application/json is not a GraphQL response the client may rely on (GraphQL-over-HTTP 6.3.1); the GraphQL body assertions were skipped");
+});
+pm.test("[query lineByMsisdn] GraphQL response map follows the spec response format", function () {
+    if (gqlLegacyUntrusted) return;
+    var extraKeys = Object.keys(gqlBody).filter(function (key) { return key !== "data" && key !== "errors" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("the GraphQL response map must not contain entries other than data, errors, and extensions (GraphQL spec 7.1): " + extraKeys.join(", "));
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "data") && gqlBody.data !== null && (typeof gqlBody.data !== "object" || Array.isArray(gqlBody.data))) pm.expect.fail("the GraphQL data entry must be null or a map of root fields (GraphQL spec 7.1)");
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "extensions") && (typeof gqlBody.extensions !== "object" || gqlBody.extensions === null || Array.isArray(gqlBody.extensions))) pm.expect.fail("the GraphQL extensions entry must be a map (GraphQL spec 7.1)");
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data") && (!Array.isArray(gqlBody.errors) || gqlBody.errors.length === 0)) pm.expect.fail("a GraphQL request-error result (no data entry) must carry a non-empty errors list (GraphQL spec 7.1)");
+});
+pm.test("[query lineByMsisdn] GraphQL errors are well-formed and not a total failure", function () {
+    if (gqlLegacyUntrusted) return;
+    var errors = gqlBody.errors;
+    if (errors === undefined || errors === null) return;
+    pm.expect(errors, "GraphQL 'errors' must be an array when present").to.be.an("array");
+    if (errors.length === 0) pm.expect.fail("the GraphQL errors entry must not be an empty list when present (GraphQL spec 7.1)");
+    var seenErrorPaths = {};
+    errors.forEach(function (err, errIndex) {
+      pm.expect(err, "each GraphQL error must carry a message").to.be.an("object").that.has.property("message");
+      if (typeof err.message !== "string") pm.expect.fail("errors[" + errIndex + "].message must be a string (GraphQL spec 7.1.2)");
+      if (err.locations !== undefined && err.locations !== null) {
+        if (!Array.isArray(err.locations)) { pm.expect.fail("errors[" + errIndex + "].locations must be a list (GraphQL spec 7.1.2)"); return; }
+        err.locations.forEach(function (loc, locIndex) {
+          var locLabel = "errors[" + errIndex + "].locations[" + locIndex + "]";
+          if (!loc || typeof loc !== "object" || Array.isArray(loc)) { pm.expect.fail(locLabel + " must be a map with line and column (GraphQL spec 7.1.2)"); return; }
+          if (!Number.isInteger(loc.line) || loc.line < 1 || !Number.isInteger(loc.column) || loc.column < 1) pm.expect.fail(locLabel + " line and column must be positive integers starting from 1 (GraphQL spec 7.1.2)");
+        });
+      }
+      if (err.path !== undefined && err.path !== null) {
+        if (!Array.isArray(err.path)) { pm.expect.fail("errors[" + errIndex + "].path must be a list of path segments (GraphQL spec 7.1.2)"); return; }
+        err.path.forEach(function (segment, segIndex) { if (typeof segment !== "string" && !Number.isInteger(segment)) pm.expect.fail("errors[" + errIndex + "].path[" + segIndex + "] must be a string field name or an integer list index (GraphQL spec 7.1.2)"); });
+        if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) pm.expect.fail("errors[" + errIndex + "] carries a path (a field error), so the response must contain a data entry (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] !== "string") pm.expect.fail("errors[" + errIndex + "].path must begin with a response field name, not a list index (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] === "string" && err.path[0] !== "lineByMsisdn") pm.expect.fail("errors[" + errIndex + "].path names root response key " + JSON.stringify(err.path[0]) + " but the request selected only lineByMsisdn (GraphQL spec 7.1.2)");
+        var seenErrorPathKey = JSON.stringify(err.path);
+        if (seenErrorPaths[seenErrorPathKey]) pm.expect.fail("errors must contain at most one entry per unique response path (GraphQL spec 7.1.2); duplicate path: " + seenErrorPathKey);
+        seenErrorPaths[seenErrorPathKey] = true;
+      }
+      if (err.extensions !== undefined && err.extensions !== null && (typeof err.extensions !== "object" || Array.isArray(err.extensions))) pm.expect.fail("errors[" + errIndex + "].extensions must be a map (GraphQL spec 7.1.2)");
+    });
+    var hasData = gqlBody.data !== undefined && gqlBody.data !== null;
+    if (!hasData && errors.length > 0) { pm.expect.fail("GraphQL request returned errors and no data: " + JSON.stringify(errors)); }
+});
+pm.test("[query lineByMsisdn] data.lineByMsisdn is present", function () {
+    if (gqlLegacyUntrusted) return;
+    pm.expect(gqlBody.data, "response has no data object").to.exist;
+    pm.expect(gqlBody.data, "data is missing field 'lineByMsisdn'").to.have.property("lineByMsisdn");
+    if (gqlBody.data && typeof gqlBody.data === "object" && !Array.isArray(gqlBody.data)) {
+        var gqlDataKeys = Object.keys(gqlBody.data);
+        if (gqlDataKeys.length !== 1 || gqlDataKeys[0] !== "lineByMsisdn") pm.expect.fail("the data map must contain exactly the single requested root field 'lineByMsisdn' (GraphQL spec 7.1); got keys: " + gqlDataKeys.join(", "));
+    }
+});
+pm.test("[query lineByMsisdn] data.lineByMsisdn matches schema return type", function () {
+    if (gqlLegacyUntrusted) return;
+    var value = gqlBody.data && gqlBody.data["lineByMsisdn"];
+    if (value === undefined || value === null) return;
+    pm.expect(value, "query.lineByMsisdn: expected Line object").to.be.an("object");
+    (function () {
+      var gqlActualKeys = Object.keys(value).slice().sort();
+      var gqlExpectedKeys = ["activatedAt","id","msisdn","status"];
+      if (JSON.stringify(gqlActualKeys) !== JSON.stringify(gqlExpectedKeys)) pm.expect.fail("query.lineByMsisdn (Line): response object must contain exactly the selected fields" + " [" + gqlExpectedKeys.join(", ") + "]; got keys: " + gqlActualKeys.join(", "));
+      var gqlOrderedExpected = ["activatedAt","id","msisdn","status"];
+      var gqlActualOrder = Object.keys(value);
+      if (JSON.stringify(gqlActualOrder) === JSON.stringify(gqlOrderedExpected.slice().sort()) && JSON.stringify(gqlActualOrder) !== JSON.stringify(gqlOrderedExpected)) console.warn("query.lineByMsisdn (Line): response field order should follow the selection set order (GraphQL spec 7.1, SHOULD)" + " [expected " + gqlOrderedExpected.join(", ") + "; got " + gqlActualOrder.join(", ") + "]");
+    })();
+    pm.expect(value, "Line is missing non-null field 'id'").to.have.property("id");
+    pm.expect(value["id"], "Line.id is declared non-null but was null").to.not.be.null;
+    if (value["id"] !== undefined && value["id"] !== null) {
+        pm.expect(value["id"], "query.lineByMsisdn.id: expected ID scalar (serialized as a string)").to.be.a("string");
+    }
+    pm.expect(value, "Line is missing non-null field 'msisdn'").to.have.property("msisdn");
+    pm.expect(value["msisdn"], "Line.msisdn is declared non-null but was null").to.not.be.null;
+    if (value["msisdn"] !== undefined && value["msisdn"] !== null) {
+        pm.expect(value["msisdn"], "query.lineByMsisdn.msisdn: expected String scalar (serialized as a string)").to.be.a("string");
+    }
+    pm.expect(value, "Line is missing non-null field 'status'").to.have.property("status");
+    pm.expect(value["status"], "Line.status is declared non-null but was null").to.not.be.null;
+    if (value["status"] !== undefined && value["status"] !== null) {
+        pm.expect(value["status"], "query.lineByMsisdn.status: expected enum LineStatus as string").to.be.a("string");
+        pm.expect(value["status"], "query.lineByMsisdn.status: value is not a member of enum LineStatus").to.be.oneOf(["ACTIVE","SUSPENDED","PORTING"]);
+    }
+});
+pm.test("[query lineByMsisdn] required variables are supplied", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var vars = gqlRequestVariables;
+    var required = ["msisdn"];
+    required.forEach(function (name) {
+        pm.expect(vars, "required GraphQL variable '" + name + "' was not supplied in the request").to.have.property(name);
+    });
+});",
+    "id": "query.lineByMsisdn",
+  },
+  {
+    "exec": "var gqlBody = (function () { try { return pm.response.json() || {}; } catch (e) { return {}; } })();
+var gqlContentType = ((pm.response.headers && pm.response.headers.get && pm.response.headers.get("Content-Type")) || "").toLowerCase();
+var gqlMediaType = gqlContentType.split(";")[0].trim();
+var gqlHasRequestSurface = !!(pm.request && pm.request.body && pm.request.headers && typeof pm.request.headers.get === "function");
+var gqlRequestContentType = gqlHasRequestSurface ? ((pm.request.headers && pm.request.headers.get && pm.request.headers.get("Content-Type")) || "").toLowerCase() : "";
+var gqlRequestMediaType = gqlRequestContentType.split(";")[0].trim();
+var gqlRequestNormalizeMap = function (value, label) {
+    if (value === undefined) return { ok: true, value: undefined };
+    if (value === null) return { ok: true, value: null };
+    if (typeof value === "string") {
+        if (!value.trim()) return { ok: true, value: {} };
+        try { value = JSON.parse(value); }
+        catch (e) { return { ok: false, error: label + " must be valid JSON when supplied as a string: " + String((e && e.message) || e || "invalid JSON") }; }
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: label + " must be a JSON object map when present" };
+    return { ok: true, value: value };
+};
+var gqlRequestParsed = (function () {
+    if (!gqlHasRequestSurface) return { payload: null, error: "", unavailable: true };
+    var body = (pm.request && pm.request.body) || {};
+    var payload = null;
+    if (body && typeof body === "object" && body.graphql && typeof body.graphql === "object" && !Array.isArray(body.graphql)) {
+        payload = {};
+        Object.keys(body.graphql).forEach(function (key) { payload[key] = body.graphql[key]; });
+    } else if (typeof body.raw === "string") {
+        if (!body.raw.trim()) return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+        try { payload = JSON.parse(body.raw); }
+        catch (e) { return { payload: null, error: "GraphQL POST requests must carry valid JSON: " + String((e && e.message) || e || "invalid JSON") }; }
+    } else if (body && typeof body.raw === "object" && body.raw !== null && !Array.isArray(body.raw)) {
+        payload = body.raw;
+    } else {
+        return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { payload: null, error: "GraphQL POST request body must be a JSON object" };
+    var vars = gqlRequestNormalizeMap(payload.variables, "GraphQL request variables");
+    if (!vars.ok) return { payload: null, error: vars.error };
+    if (vars.value !== undefined) payload.variables = vars.value;
+    var extensions = gqlRequestNormalizeMap(payload.extensions, "GraphQL request extensions");
+    if (!extensions.ok) return { payload: null, error: extensions.error };
+    if (extensions.value !== undefined) payload.extensions = extensions.value;
+    return { payload: payload, error: "", unavailable: false };
+})();
+var gqlRequestPayload = gqlRequestParsed.payload;
+var gqlRequestPayloadError = gqlRequestParsed.error;
+var gqlRequestPayloadUnavailable = !!gqlRequestParsed.unavailable;
+var gqlRequestVariables = (gqlRequestPayload && gqlRequestPayload.variables && typeof gqlRequestPayload.variables === "object" && !Array.isArray(gqlRequestPayload.variables)) ? gqlRequestPayload.variables : {};
+var gqlLegacyUntrusted = gqlMediaType === "application/json" && pm.response.code !== 200;
+pm.test("[query plans] HTTP transport is ok", function () {
+    pm.expect(pm.response.code, "GraphQL responses are HTTP 200 even when the data field carries errors").to.be.below(500);
+});
+pm.test("[query plans] GraphQL POST request uses application/json", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (String((pm.request && pm.request.method) || "").toUpperCase() !== "POST") pm.expect.fail("generated GraphQL operation items must use HTTP POST");
+    if (gqlRequestMediaType !== "application/json") pm.expect.fail("GraphQL POST requests must use Content-Type application/json; got " + (gqlRequestMediaType || "<missing>"));
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlRequestContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") pm.expect.fail("GraphQL POST requests must use UTF-8 when a charset is declared; got " + charsetMatch[1]);
+});
+pm.test("[query plans] GraphQL POST request body matches the JSON request shape", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var payload = gqlRequestPayload;
+    var extraKeys = Object.keys(payload).filter(function (key) { return key !== "query" && key !== "operationName" && key !== "variables" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("GraphQL POST request JSON may only contain query, operationName, variables, and extensions; got extra keys: " + extraKeys.join(", "));
+    if (typeof payload.query !== "string" || !payload.query.trim()) pm.expect.fail("GraphQL POST request JSON must contain a non-empty string query");
+    if (payload.operationName !== undefined && payload.operationName !== null && typeof payload.operationName !== "string") pm.expect.fail("GraphQL request operationName must be a string when present");
+    if (payload.variables !== undefined && payload.variables !== null && (typeof payload.variables !== "object" || Array.isArray(payload.variables))) pm.expect.fail("GraphQL request variables must be a JSON object map when present");
+    if (payload.extensions !== undefined && payload.extensions !== null && (typeof payload.extensions !== "object" || Array.isArray(payload.extensions))) pm.expect.fail("GraphQL request extensions must be a JSON object map when present");
+});
+pm.test("[query plans] GraphQL-over-HTTP media type and status are consistent", function () {
+    var mediaType = gqlMediaType;
+    if (!mediaType) { pm.expect.fail("GraphQL-over-HTTP responses must declare their media type in a Content-Type header (GraphQL-over-HTTP 6.4)"); }
+    if (mediaType !== "application/graphql-response+json" && mediaType !== "application/json") { pm.expect.fail("GraphQL-over-HTTP responses use application/graphql-response+json or application/json; got: " + (mediaType || "<missing>")); }
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") { pm.expect.fail("GraphQL-over-HTTP responses must be encoded in UTF-8 (GraphQL-over-HTTP 6.4); got charset " + charsetMatch[1]); }
+    if (!charsetMatch) { console.warn("[query plans] the response Content-Type omits an explicit charset; UTF-8 is assumed (GraphQL-over-HTTP 6.4, SHOULD)"); }
+    var accept = ((pm.request && pm.request.headers && pm.request.headers.get && pm.request.headers.get("Accept")) || "").toLowerCase();
+    if (accept && mediaType) {
+        var acceptable = accept.split(",").map(function (entry) { return entry.split(";")[0].trim(); }).filter(function (entry) { return entry.length > 0; });
+        if (acceptable.length > 0 && acceptable.indexOf(mediaType) === -1 && acceptable.indexOf("*/*") === -1 && acceptable.indexOf("application/*") === -1) { pm.expect.fail("the response media type " + mediaType + " was not offered in the request Accept header (" + accept + ") (GraphQL-over-HTTP 6.1)"); }
+    }
+    var wellFormed = gqlBody.data !== undefined || Array.isArray(gqlBody.errors);
+    if (mediaType === "application/graphql-response+json" && pm.response.code >= 200 && pm.response.code < 300 && !wellFormed) { pm.expect.fail("application/graphql-response+json forbids a 2xx status when the body is not a well-formed GraphQL response"); }
+    if (mediaType === "application/graphql-response+json" && !Object.prototype.hasOwnProperty.call(gqlBody, "data") && !(pm.response.code >= 400 && pm.response.code < 600)) { pm.expect.fail("application/graphql-response+json request-error results (no data entry) must use a 4xx or 5xx status (GraphQL-over-HTTP 6.4.2); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !(pm.response.code >= 200 && pm.response.code < 300)) { pm.expect.fail("an application/graphql-response+json response with non-null data must use a 2xx status (GraphQL-over-HTTP 6.4.1); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !Array.isArray(gqlBody.errors) && pm.response.code !== 200) { console.warn("[query plans] a fully successful GraphQL response should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && Array.isArray(gqlBody.errors) && gqlBody.errors.length > 0 && pm.response.code !== 294) { console.warn("[query plans] a partial-success GraphQL response (data with field errors) may use draft status 294 (GraphQL-over-HTTP status guidance, SHOULD-level); got status " + pm.response.code); }
+    if (mediaType === "application/json" && gqlBody.data !== undefined && gqlBody.data !== null && pm.response.code !== 200) { pm.expect.fail("a GraphQL response carrying data over application/json must be HTTP 200; got " + pm.response.code); }
+    if (mediaType === "application/json" && wellFormed && pm.response.code !== 200) { console.warn("[query plans] a well-formed GraphQL response over legacy application/json should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+});
+pm.test("[query plans] legacy application/json non-200 responses are not trusted as GraphQL", function () {
+    if (!gqlLegacyUntrusted) return;
+    pm.expect.fail("HTTP " + pm.response.code + " with Content-Type application/json is not a GraphQL response the client may rely on (GraphQL-over-HTTP 6.3.1); the GraphQL body assertions were skipped");
+});
+pm.test("[query plans] GraphQL response map follows the spec response format", function () {
+    if (gqlLegacyUntrusted) return;
+    var extraKeys = Object.keys(gqlBody).filter(function (key) { return key !== "data" && key !== "errors" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("the GraphQL response map must not contain entries other than data, errors, and extensions (GraphQL spec 7.1): " + extraKeys.join(", "));
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "data") && gqlBody.data !== null && (typeof gqlBody.data !== "object" || Array.isArray(gqlBody.data))) pm.expect.fail("the GraphQL data entry must be null or a map of root fields (GraphQL spec 7.1)");
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "extensions") && (typeof gqlBody.extensions !== "object" || gqlBody.extensions === null || Array.isArray(gqlBody.extensions))) pm.expect.fail("the GraphQL extensions entry must be a map (GraphQL spec 7.1)");
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data") && (!Array.isArray(gqlBody.errors) || gqlBody.errors.length === 0)) pm.expect.fail("a GraphQL request-error result (no data entry) must carry a non-empty errors list (GraphQL spec 7.1)");
+});
+pm.test("[query plans] GraphQL errors are well-formed and not a total failure", function () {
+    if (gqlLegacyUntrusted) return;
+    var errors = gqlBody.errors;
+    if (errors === undefined || errors === null) return;
+    pm.expect(errors, "GraphQL 'errors' must be an array when present").to.be.an("array");
+    if (errors.length === 0) pm.expect.fail("the GraphQL errors entry must not be an empty list when present (GraphQL spec 7.1)");
+    var seenErrorPaths = {};
+    errors.forEach(function (err, errIndex) {
+      pm.expect(err, "each GraphQL error must carry a message").to.be.an("object").that.has.property("message");
+      if (typeof err.message !== "string") pm.expect.fail("errors[" + errIndex + "].message must be a string (GraphQL spec 7.1.2)");
+      if (err.locations !== undefined && err.locations !== null) {
+        if (!Array.isArray(err.locations)) { pm.expect.fail("errors[" + errIndex + "].locations must be a list (GraphQL spec 7.1.2)"); return; }
+        err.locations.forEach(function (loc, locIndex) {
+          var locLabel = "errors[" + errIndex + "].locations[" + locIndex + "]";
+          if (!loc || typeof loc !== "object" || Array.isArray(loc)) { pm.expect.fail(locLabel + " must be a map with line and column (GraphQL spec 7.1.2)"); return; }
+          if (!Number.isInteger(loc.line) || loc.line < 1 || !Number.isInteger(loc.column) || loc.column < 1) pm.expect.fail(locLabel + " line and column must be positive integers starting from 1 (GraphQL spec 7.1.2)");
+        });
+      }
+      if (err.path !== undefined && err.path !== null) {
+        if (!Array.isArray(err.path)) { pm.expect.fail("errors[" + errIndex + "].path must be a list of path segments (GraphQL spec 7.1.2)"); return; }
+        err.path.forEach(function (segment, segIndex) { if (typeof segment !== "string" && !Number.isInteger(segment)) pm.expect.fail("errors[" + errIndex + "].path[" + segIndex + "] must be a string field name or an integer list index (GraphQL spec 7.1.2)"); });
+        if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) pm.expect.fail("errors[" + errIndex + "] carries a path (a field error), so the response must contain a data entry (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] !== "string") pm.expect.fail("errors[" + errIndex + "].path must begin with a response field name, not a list index (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] === "string" && err.path[0] !== "plans") pm.expect.fail("errors[" + errIndex + "].path names root response key " + JSON.stringify(err.path[0]) + " but the request selected only plans (GraphQL spec 7.1.2)");
+        var seenErrorPathKey = JSON.stringify(err.path);
+        if (seenErrorPaths[seenErrorPathKey]) pm.expect.fail("errors must contain at most one entry per unique response path (GraphQL spec 7.1.2); duplicate path: " + seenErrorPathKey);
+        seenErrorPaths[seenErrorPathKey] = true;
+      }
+      if (err.extensions !== undefined && err.extensions !== null && (typeof err.extensions !== "object" || Array.isArray(err.extensions))) pm.expect.fail("errors[" + errIndex + "].extensions must be a map (GraphQL spec 7.1.2)");
+    });
+    var hasData = gqlBody.data !== undefined && gqlBody.data !== null;
+    if (!hasData && errors.length > 0) { pm.expect.fail("GraphQL request returned errors and no data: " + JSON.stringify(errors)); }
+});
+pm.test("[query plans] data.plans is present", function () {
+    if (gqlLegacyUntrusted) return;
+    pm.expect(gqlBody.data, "response has no data object").to.exist;
+    pm.expect(gqlBody.data, "data is missing field 'plans'").to.have.property("plans");
+    if (gqlBody.data && typeof gqlBody.data === "object" && !Array.isArray(gqlBody.data)) {
+        var gqlDataKeys = Object.keys(gqlBody.data);
+        if (gqlDataKeys.length !== 1 || gqlDataKeys[0] !== "plans") pm.expect.fail("the data map must contain exactly the single requested root field 'plans' (GraphQL spec 7.1); got keys: " + gqlDataKeys.join(", "));
+    }
+    pm.expect(gqlBody.data["plans"], "plans is declared non-null but was null").to.not.be.null;
+});
+pm.test("[query plans] non-null field errors propagate per the spec", function () {
+    if (gqlLegacyUntrusted) return;
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) return;
+    var data = gqlBody.data;
+    var errors = Array.isArray(gqlBody.errors) ? gqlBody.errors : [];
+    if (data !== null && data && data["plans"] === null) pm.expect.fail("data.plans is declared non-null; a field error must propagate the null to the enclosing data map, not leave an interior null (GraphQL spec 6.4.4)");
+    if (data === null && errors.length === 0) pm.expect.fail("data is null but the errors list is empty; null propagation from a non-null field must be accompanied by a field error (GraphQL spec 6.4.4/7.1.2)");
+});
+pm.test("[query plans] data.plans matches schema return type", function () {
+    if (gqlLegacyUntrusted) return;
+    var value = gqlBody.data && gqlBody.data["plans"];
+    if (value === undefined || value === null) return;
+    pm.expect(value, "query.plans: expected a list").to.be.an("array");
+    value.forEach(function (__el) {
+        pm.expect(__el, "query.plans (list element): a non-null list item ([T!]) was null").to.not.be.null;
+        pm.expect(__el, "query.plans (list element): expected Plan object").to.be.an("object");
+        (function () {
+          var gqlActualKeys = Object.keys(__el).slice().sort();
+          var gqlExpectedKeys = ["dataCapGb","id","monthlyPriceCents","name"];
+          if (JSON.stringify(gqlActualKeys) !== JSON.stringify(gqlExpectedKeys)) pm.expect.fail("query.plans (list element) (Plan): response object must contain exactly the selected fields" + " [" + gqlExpectedKeys.join(", ") + "]; got keys: " + gqlActualKeys.join(", "));
+          var gqlOrderedExpected = ["dataCapGb","id","monthlyPriceCents","name"];
+          var gqlActualOrder = Object.keys(__el);
+          if (JSON.stringify(gqlActualOrder) === JSON.stringify(gqlOrderedExpected.slice().sort()) && JSON.stringify(gqlActualOrder) !== JSON.stringify(gqlOrderedExpected)) console.warn("query.plans (list element) (Plan): response field order should follow the selection set order (GraphQL spec 7.1, SHOULD)" + " [expected " + gqlOrderedExpected.join(", ") + "; got " + gqlActualOrder.join(", ") + "]");
+        })();
+        if (__el["dataCapGb"] !== undefined && __el["dataCapGb"] !== null) {
+            pm.expect(__el["dataCapGb"], "query.plans (list element).dataCapGb: expected Int scalar").to.be.a("number");
+            pm.expect(Number.isInteger(__el["dataCapGb"]) && __el["dataCapGb"] >= -2147483648 && __el["dataCapGb"] <= 2147483647, "query.plans (list element).dataCapGb: Int must be a signed 32-bit integer").to.equal(true);
+        }
+        pm.expect(__el, "Plan is missing non-null field 'id'").to.have.property("id");
+        pm.expect(__el["id"], "Plan.id is declared non-null but was null").to.not.be.null;
+        if (__el["id"] !== undefined && __el["id"] !== null) {
+            pm.expect(__el["id"], "query.plans (list element).id: expected ID scalar (serialized as a string)").to.be.a("string");
+        }
+        pm.expect(__el, "Plan is missing non-null field 'monthlyPriceCents'").to.have.property("monthlyPriceCents");
+        pm.expect(__el["monthlyPriceCents"], "Plan.monthlyPriceCents is declared non-null but was null").to.not.be.null;
+        if (__el["monthlyPriceCents"] !== undefined && __el["monthlyPriceCents"] !== null) {
+            pm.expect(__el["monthlyPriceCents"], "query.plans (list element).monthlyPriceCents: expected Int scalar").to.be.a("number");
+            pm.expect(Number.isInteger(__el["monthlyPriceCents"]) && __el["monthlyPriceCents"] >= -2147483648 && __el["monthlyPriceCents"] <= 2147483647, "query.plans (list element).monthlyPriceCents: Int must be a signed 32-bit integer").to.equal(true);
+        }
+        pm.expect(__el, "Plan is missing non-null field 'name'").to.have.property("name");
+        pm.expect(__el["name"], "Plan.name is declared non-null but was null").to.not.be.null;
+        if (__el["name"] !== undefined && __el["name"] !== null) {
+            pm.expect(__el["name"], "query.plans (list element).name: expected String scalar (serialized as a string)").to.be.a("string");
+        }
+    });
+});",
+    "id": "query.plans",
+  },
+  {
+    "exec": "var gqlBody = (function () { try { return pm.response.json() || {}; } catch (e) { return {}; } })();
+var gqlContentType = ((pm.response.headers && pm.response.headers.get && pm.response.headers.get("Content-Type")) || "").toLowerCase();
+var gqlMediaType = gqlContentType.split(";")[0].trim();
+var gqlHasRequestSurface = !!(pm.request && pm.request.body && pm.request.headers && typeof pm.request.headers.get === "function");
+var gqlRequestContentType = gqlHasRequestSurface ? ((pm.request.headers && pm.request.headers.get && pm.request.headers.get("Content-Type")) || "").toLowerCase() : "";
+var gqlRequestMediaType = gqlRequestContentType.split(";")[0].trim();
+var gqlRequestNormalizeMap = function (value, label) {
+    if (value === undefined) return { ok: true, value: undefined };
+    if (value === null) return { ok: true, value: null };
+    if (typeof value === "string") {
+        if (!value.trim()) return { ok: true, value: {} };
+        try { value = JSON.parse(value); }
+        catch (e) { return { ok: false, error: label + " must be valid JSON when supplied as a string: " + String((e && e.message) || e || "invalid JSON") }; }
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: label + " must be a JSON object map when present" };
+    return { ok: true, value: value };
+};
+var gqlRequestParsed = (function () {
+    if (!gqlHasRequestSurface) return { payload: null, error: "", unavailable: true };
+    var body = (pm.request && pm.request.body) || {};
+    var payload = null;
+    if (body && typeof body === "object" && body.graphql && typeof body.graphql === "object" && !Array.isArray(body.graphql)) {
+        payload = {};
+        Object.keys(body.graphql).forEach(function (key) { payload[key] = body.graphql[key]; });
+    } else if (typeof body.raw === "string") {
+        if (!body.raw.trim()) return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+        try { payload = JSON.parse(body.raw); }
+        catch (e) { return { payload: null, error: "GraphQL POST requests must carry valid JSON: " + String((e && e.message) || e || "invalid JSON") }; }
+    } else if (body && typeof body.raw === "object" && body.raw !== null && !Array.isArray(body.raw)) {
+        payload = body.raw;
+    } else {
+        return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { payload: null, error: "GraphQL POST request body must be a JSON object" };
+    var vars = gqlRequestNormalizeMap(payload.variables, "GraphQL request variables");
+    if (!vars.ok) return { payload: null, error: vars.error };
+    if (vars.value !== undefined) payload.variables = vars.value;
+    var extensions = gqlRequestNormalizeMap(payload.extensions, "GraphQL request extensions");
+    if (!extensions.ok) return { payload: null, error: extensions.error };
+    if (extensions.value !== undefined) payload.extensions = extensions.value;
+    return { payload: payload, error: "", unavailable: false };
+})();
+var gqlRequestPayload = gqlRequestParsed.payload;
+var gqlRequestPayloadError = gqlRequestParsed.error;
+var gqlRequestPayloadUnavailable = !!gqlRequestParsed.unavailable;
+var gqlRequestVariables = (gqlRequestPayload && gqlRequestPayload.variables && typeof gqlRequestPayload.variables === "object" && !Array.isArray(gqlRequestPayload.variables)) ? gqlRequestPayload.variables : {};
+var gqlLegacyUntrusted = gqlMediaType === "application/json" && pm.response.code !== 200;
+pm.test("[query subscriber] HTTP transport is ok", function () {
+    pm.expect(pm.response.code, "GraphQL responses are HTTP 200 even when the data field carries errors").to.be.below(500);
+});
+pm.test("[query subscriber] GraphQL POST request uses application/json", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (String((pm.request && pm.request.method) || "").toUpperCase() !== "POST") pm.expect.fail("generated GraphQL operation items must use HTTP POST");
+    if (gqlRequestMediaType !== "application/json") pm.expect.fail("GraphQL POST requests must use Content-Type application/json; got " + (gqlRequestMediaType || "<missing>"));
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlRequestContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") pm.expect.fail("GraphQL POST requests must use UTF-8 when a charset is declared; got " + charsetMatch[1]);
+});
+pm.test("[query subscriber] GraphQL POST request body matches the JSON request shape", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var payload = gqlRequestPayload;
+    var extraKeys = Object.keys(payload).filter(function (key) { return key !== "query" && key !== "operationName" && key !== "variables" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("GraphQL POST request JSON may only contain query, operationName, variables, and extensions; got extra keys: " + extraKeys.join(", "));
+    if (typeof payload.query !== "string" || !payload.query.trim()) pm.expect.fail("GraphQL POST request JSON must contain a non-empty string query");
+    if (payload.operationName !== undefined && payload.operationName !== null && typeof payload.operationName !== "string") pm.expect.fail("GraphQL request operationName must be a string when present");
+    if (payload.variables !== undefined && payload.variables !== null && (typeof payload.variables !== "object" || Array.isArray(payload.variables))) pm.expect.fail("GraphQL request variables must be a JSON object map when present");
+    if (payload.extensions !== undefined && payload.extensions !== null && (typeof payload.extensions !== "object" || Array.isArray(payload.extensions))) pm.expect.fail("GraphQL request extensions must be a JSON object map when present");
+});
+pm.test("[query subscriber] GraphQL-over-HTTP media type and status are consistent", function () {
+    var mediaType = gqlMediaType;
+    if (!mediaType) { pm.expect.fail("GraphQL-over-HTTP responses must declare their media type in a Content-Type header (GraphQL-over-HTTP 6.4)"); }
+    if (mediaType !== "application/graphql-response+json" && mediaType !== "application/json") { pm.expect.fail("GraphQL-over-HTTP responses use application/graphql-response+json or application/json; got: " + (mediaType || "<missing>")); }
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") { pm.expect.fail("GraphQL-over-HTTP responses must be encoded in UTF-8 (GraphQL-over-HTTP 6.4); got charset " + charsetMatch[1]); }
+    if (!charsetMatch) { console.warn("[query subscriber] the response Content-Type omits an explicit charset; UTF-8 is assumed (GraphQL-over-HTTP 6.4, SHOULD)"); }
+    var accept = ((pm.request && pm.request.headers && pm.request.headers.get && pm.request.headers.get("Accept")) || "").toLowerCase();
+    if (accept && mediaType) {
+        var acceptable = accept.split(",").map(function (entry) { return entry.split(";")[0].trim(); }).filter(function (entry) { return entry.length > 0; });
+        if (acceptable.length > 0 && acceptable.indexOf(mediaType) === -1 && acceptable.indexOf("*/*") === -1 && acceptable.indexOf("application/*") === -1) { pm.expect.fail("the response media type " + mediaType + " was not offered in the request Accept header (" + accept + ") (GraphQL-over-HTTP 6.1)"); }
+    }
+    var wellFormed = gqlBody.data !== undefined || Array.isArray(gqlBody.errors);
+    if (mediaType === "application/graphql-response+json" && pm.response.code >= 200 && pm.response.code < 300 && !wellFormed) { pm.expect.fail("application/graphql-response+json forbids a 2xx status when the body is not a well-formed GraphQL response"); }
+    if (mediaType === "application/graphql-response+json" && !Object.prototype.hasOwnProperty.call(gqlBody, "data") && !(pm.response.code >= 400 && pm.response.code < 600)) { pm.expect.fail("application/graphql-response+json request-error results (no data entry) must use a 4xx or 5xx status (GraphQL-over-HTTP 6.4.2); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !(pm.response.code >= 200 && pm.response.code < 300)) { pm.expect.fail("an application/graphql-response+json response with non-null data must use a 2xx status (GraphQL-over-HTTP 6.4.1); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !Array.isArray(gqlBody.errors) && pm.response.code !== 200) { console.warn("[query subscriber] a fully successful GraphQL response should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && Array.isArray(gqlBody.errors) && gqlBody.errors.length > 0 && pm.response.code !== 294) { console.warn("[query subscriber] a partial-success GraphQL response (data with field errors) may use draft status 294 (GraphQL-over-HTTP status guidance, SHOULD-level); got status " + pm.response.code); }
+    if (mediaType === "application/json" && gqlBody.data !== undefined && gqlBody.data !== null && pm.response.code !== 200) { pm.expect.fail("a GraphQL response carrying data over application/json must be HTTP 200; got " + pm.response.code); }
+    if (mediaType === "application/json" && wellFormed && pm.response.code !== 200) { console.warn("[query subscriber] a well-formed GraphQL response over legacy application/json should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+});
+pm.test("[query subscriber] legacy application/json non-200 responses are not trusted as GraphQL", function () {
+    if (!gqlLegacyUntrusted) return;
+    pm.expect.fail("HTTP " + pm.response.code + " with Content-Type application/json is not a GraphQL response the client may rely on (GraphQL-over-HTTP 6.3.1); the GraphQL body assertions were skipped");
+});
+pm.test("[query subscriber] GraphQL response map follows the spec response format", function () {
+    if (gqlLegacyUntrusted) return;
+    var extraKeys = Object.keys(gqlBody).filter(function (key) { return key !== "data" && key !== "errors" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("the GraphQL response map must not contain entries other than data, errors, and extensions (GraphQL spec 7.1): " + extraKeys.join(", "));
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "data") && gqlBody.data !== null && (typeof gqlBody.data !== "object" || Array.isArray(gqlBody.data))) pm.expect.fail("the GraphQL data entry must be null or a map of root fields (GraphQL spec 7.1)");
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "extensions") && (typeof gqlBody.extensions !== "object" || gqlBody.extensions === null || Array.isArray(gqlBody.extensions))) pm.expect.fail("the GraphQL extensions entry must be a map (GraphQL spec 7.1)");
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data") && (!Array.isArray(gqlBody.errors) || gqlBody.errors.length === 0)) pm.expect.fail("a GraphQL request-error result (no data entry) must carry a non-empty errors list (GraphQL spec 7.1)");
+});
+pm.test("[query subscriber] GraphQL errors are well-formed and not a total failure", function () {
+    if (gqlLegacyUntrusted) return;
+    var errors = gqlBody.errors;
+    if (errors === undefined || errors === null) return;
+    pm.expect(errors, "GraphQL 'errors' must be an array when present").to.be.an("array");
+    if (errors.length === 0) pm.expect.fail("the GraphQL errors entry must not be an empty list when present (GraphQL spec 7.1)");
+    var seenErrorPaths = {};
+    errors.forEach(function (err, errIndex) {
+      pm.expect(err, "each GraphQL error must carry a message").to.be.an("object").that.has.property("message");
+      if (typeof err.message !== "string") pm.expect.fail("errors[" + errIndex + "].message must be a string (GraphQL spec 7.1.2)");
+      if (err.locations !== undefined && err.locations !== null) {
+        if (!Array.isArray(err.locations)) { pm.expect.fail("errors[" + errIndex + "].locations must be a list (GraphQL spec 7.1.2)"); return; }
+        err.locations.forEach(function (loc, locIndex) {
+          var locLabel = "errors[" + errIndex + "].locations[" + locIndex + "]";
+          if (!loc || typeof loc !== "object" || Array.isArray(loc)) { pm.expect.fail(locLabel + " must be a map with line and column (GraphQL spec 7.1.2)"); return; }
+          if (!Number.isInteger(loc.line) || loc.line < 1 || !Number.isInteger(loc.column) || loc.column < 1) pm.expect.fail(locLabel + " line and column must be positive integers starting from 1 (GraphQL spec 7.1.2)");
+        });
+      }
+      if (err.path !== undefined && err.path !== null) {
+        if (!Array.isArray(err.path)) { pm.expect.fail("errors[" + errIndex + "].path must be a list of path segments (GraphQL spec 7.1.2)"); return; }
+        err.path.forEach(function (segment, segIndex) { if (typeof segment !== "string" && !Number.isInteger(segment)) pm.expect.fail("errors[" + errIndex + "].path[" + segIndex + "] must be a string field name or an integer list index (GraphQL spec 7.1.2)"); });
+        if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) pm.expect.fail("errors[" + errIndex + "] carries a path (a field error), so the response must contain a data entry (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] !== "string") pm.expect.fail("errors[" + errIndex + "].path must begin with a response field name, not a list index (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] === "string" && err.path[0] !== "subscriber") pm.expect.fail("errors[" + errIndex + "].path names root response key " + JSON.stringify(err.path[0]) + " but the request selected only subscriber (GraphQL spec 7.1.2)");
+        var seenErrorPathKey = JSON.stringify(err.path);
+        if (seenErrorPaths[seenErrorPathKey]) pm.expect.fail("errors must contain at most one entry per unique response path (GraphQL spec 7.1.2); duplicate path: " + seenErrorPathKey);
+        seenErrorPaths[seenErrorPathKey] = true;
+      }
+      if (err.extensions !== undefined && err.extensions !== null && (typeof err.extensions !== "object" || Array.isArray(err.extensions))) pm.expect.fail("errors[" + errIndex + "].extensions must be a map (GraphQL spec 7.1.2)");
+    });
+    var hasData = gqlBody.data !== undefined && gqlBody.data !== null;
+    if (!hasData && errors.length > 0) { pm.expect.fail("GraphQL request returned errors and no data: " + JSON.stringify(errors)); }
+});
+pm.test("[query subscriber] data.subscriber is present", function () {
+    if (gqlLegacyUntrusted) return;
+    pm.expect(gqlBody.data, "response has no data object").to.exist;
+    pm.expect(gqlBody.data, "data is missing field 'subscriber'").to.have.property("subscriber");
+    if (gqlBody.data && typeof gqlBody.data === "object" && !Array.isArray(gqlBody.data)) {
+        var gqlDataKeys = Object.keys(gqlBody.data);
+        if (gqlDataKeys.length !== 1 || gqlDataKeys[0] !== "subscriber") pm.expect.fail("the data map must contain exactly the single requested root field 'subscriber' (GraphQL spec 7.1); got keys: " + gqlDataKeys.join(", "));
+    }
+});
+pm.test("[query subscriber] data.subscriber matches schema return type", function () {
+    if (gqlLegacyUntrusted) return;
+    var value = gqlBody.data && gqlBody.data["subscriber"];
+    if (value === undefined || value === null) return;
+    pm.expect(value, "query.subscriber: expected Subscriber object").to.be.an("object");
+    (function () {
+      var gqlActualKeys = Object.keys(value).slice().sort();
+      var gqlExpectedKeys = ["displayName","email","id"];
+      if (JSON.stringify(gqlActualKeys) !== JSON.stringify(gqlExpectedKeys)) pm.expect.fail("query.subscriber (Subscriber): response object must contain exactly the selected fields" + " [" + gqlExpectedKeys.join(", ") + "]; got keys: " + gqlActualKeys.join(", "));
+      var gqlOrderedExpected = ["displayName","email","id"];
+      var gqlActualOrder = Object.keys(value);
+      if (JSON.stringify(gqlActualOrder) === JSON.stringify(gqlOrderedExpected.slice().sort()) && JSON.stringify(gqlActualOrder) !== JSON.stringify(gqlOrderedExpected)) console.warn("query.subscriber (Subscriber): response field order should follow the selection set order (GraphQL spec 7.1, SHOULD)" + " [expected " + gqlOrderedExpected.join(", ") + "; got " + gqlActualOrder.join(", ") + "]");
+    })();
+    pm.expect(value, "Subscriber is missing non-null field 'displayName'").to.have.property("displayName");
+    pm.expect(value["displayName"], "Subscriber.displayName is declared non-null but was null").to.not.be.null;
+    if (value["displayName"] !== undefined && value["displayName"] !== null) {
+        pm.expect(value["displayName"], "query.subscriber.displayName: expected String scalar (serialized as a string)").to.be.a("string");
+    }
+    if (value["email"] !== undefined && value["email"] !== null) {
+        pm.expect(value["email"], "query.subscriber.email: expected String scalar (serialized as a string)").to.be.a("string");
+    }
+    pm.expect(value, "Subscriber is missing non-null field 'id'").to.have.property("id");
+    pm.expect(value["id"], "Subscriber.id is declared non-null but was null").to.not.be.null;
+    if (value["id"] !== undefined && value["id"] !== null) {
+        pm.expect(value["id"], "query.subscriber.id: expected ID scalar (serialized as a string)").to.be.a("string");
+    }
+});
+pm.test("[query subscriber] required variables are supplied", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var vars = gqlRequestVariables;
+    var required = ["id"];
+    required.forEach(function (name) {
+        pm.expect(vars, "required GraphQL variable '" + name + "' was not supplied in the request").to.have.property(name);
+    });
+});",
+    "id": "query.subscriber",
+  },
+  {
+    "exec": "var gqlBody = (function () { try { return pm.response.json() || {}; } catch (e) { return {}; } })();
+var gqlContentType = ((pm.response.headers && pm.response.headers.get && pm.response.headers.get("Content-Type")) || "").toLowerCase();
+var gqlMediaType = gqlContentType.split(";")[0].trim();
+var gqlHasRequestSurface = !!(pm.request && pm.request.body && pm.request.headers && typeof pm.request.headers.get === "function");
+var gqlRequestContentType = gqlHasRequestSurface ? ((pm.request.headers && pm.request.headers.get && pm.request.headers.get("Content-Type")) || "").toLowerCase() : "";
+var gqlRequestMediaType = gqlRequestContentType.split(";")[0].trim();
+var gqlRequestNormalizeMap = function (value, label) {
+    if (value === undefined) return { ok: true, value: undefined };
+    if (value === null) return { ok: true, value: null };
+    if (typeof value === "string") {
+        if (!value.trim()) return { ok: true, value: {} };
+        try { value = JSON.parse(value); }
+        catch (e) { return { ok: false, error: label + " must be valid JSON when supplied as a string: " + String((e && e.message) || e || "invalid JSON") }; }
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: label + " must be a JSON object map when present" };
+    return { ok: true, value: value };
+};
+var gqlRequestParsed = (function () {
+    if (!gqlHasRequestSurface) return { payload: null, error: "", unavailable: true };
+    var body = (pm.request && pm.request.body) || {};
+    var payload = null;
+    if (body && typeof body === "object" && body.graphql && typeof body.graphql === "object" && !Array.isArray(body.graphql)) {
+        payload = {};
+        Object.keys(body.graphql).forEach(function (key) { payload[key] = body.graphql[key]; });
+    } else if (typeof body.raw === "string") {
+        if (!body.raw.trim()) return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+        try { payload = JSON.parse(body.raw); }
+        catch (e) { return { payload: null, error: "GraphQL POST requests must carry valid JSON: " + String((e && e.message) || e || "invalid JSON") }; }
+    } else if (body && typeof body.raw === "object" && body.raw !== null && !Array.isArray(body.raw)) {
+        payload = body.raw;
+    } else {
+        return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { payload: null, error: "GraphQL POST request body must be a JSON object" };
+    var vars = gqlRequestNormalizeMap(payload.variables, "GraphQL request variables");
+    if (!vars.ok) return { payload: null, error: vars.error };
+    if (vars.value !== undefined) payload.variables = vars.value;
+    var extensions = gqlRequestNormalizeMap(payload.extensions, "GraphQL request extensions");
+    if (!extensions.ok) return { payload: null, error: extensions.error };
+    if (extensions.value !== undefined) payload.extensions = extensions.value;
+    return { payload: payload, error: "", unavailable: false };
+})();
+var gqlRequestPayload = gqlRequestParsed.payload;
+var gqlRequestPayloadError = gqlRequestParsed.error;
+var gqlRequestPayloadUnavailable = !!gqlRequestParsed.unavailable;
+var gqlRequestVariables = (gqlRequestPayload && gqlRequestPayload.variables && typeof gqlRequestPayload.variables === "object" && !Array.isArray(gqlRequestPayload.variables)) ? gqlRequestPayload.variables : {};
+var gqlLegacyUntrusted = gqlMediaType === "application/json" && pm.response.code !== 200;
+pm.test("[query subscribers] HTTP transport is ok", function () {
+    pm.expect(pm.response.code, "GraphQL responses are HTTP 200 even when the data field carries errors").to.be.below(500);
+});
+pm.test("[query subscribers] GraphQL POST request uses application/json", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (String((pm.request && pm.request.method) || "").toUpperCase() !== "POST") pm.expect.fail("generated GraphQL operation items must use HTTP POST");
+    if (gqlRequestMediaType !== "application/json") pm.expect.fail("GraphQL POST requests must use Content-Type application/json; got " + (gqlRequestMediaType || "<missing>"));
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlRequestContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") pm.expect.fail("GraphQL POST requests must use UTF-8 when a charset is declared; got " + charsetMatch[1]);
+});
+pm.test("[query subscribers] GraphQL POST request body matches the JSON request shape", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var payload = gqlRequestPayload;
+    var extraKeys = Object.keys(payload).filter(function (key) { return key !== "query" && key !== "operationName" && key !== "variables" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("GraphQL POST request JSON may only contain query, operationName, variables, and extensions; got extra keys: " + extraKeys.join(", "));
+    if (typeof payload.query !== "string" || !payload.query.trim()) pm.expect.fail("GraphQL POST request JSON must contain a non-empty string query");
+    if (payload.operationName !== undefined && payload.operationName !== null && typeof payload.operationName !== "string") pm.expect.fail("GraphQL request operationName must be a string when present");
+    if (payload.variables !== undefined && payload.variables !== null && (typeof payload.variables !== "object" || Array.isArray(payload.variables))) pm.expect.fail("GraphQL request variables must be a JSON object map when present");
+    if (payload.extensions !== undefined && payload.extensions !== null && (typeof payload.extensions !== "object" || Array.isArray(payload.extensions))) pm.expect.fail("GraphQL request extensions must be a JSON object map when present");
+});
+pm.test("[query subscribers] GraphQL-over-HTTP media type and status are consistent", function () {
+    var mediaType = gqlMediaType;
+    if (!mediaType) { pm.expect.fail("GraphQL-over-HTTP responses must declare their media type in a Content-Type header (GraphQL-over-HTTP 6.4)"); }
+    if (mediaType !== "application/graphql-response+json" && mediaType !== "application/json") { pm.expect.fail("GraphQL-over-HTTP responses use application/graphql-response+json or application/json; got: " + (mediaType || "<missing>")); }
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") { pm.expect.fail("GraphQL-over-HTTP responses must be encoded in UTF-8 (GraphQL-over-HTTP 6.4); got charset " + charsetMatch[1]); }
+    if (!charsetMatch) { console.warn("[query subscribers] the response Content-Type omits an explicit charset; UTF-8 is assumed (GraphQL-over-HTTP 6.4, SHOULD)"); }
+    var accept = ((pm.request && pm.request.headers && pm.request.headers.get && pm.request.headers.get("Accept")) || "").toLowerCase();
+    if (accept && mediaType) {
+        var acceptable = accept.split(",").map(function (entry) { return entry.split(";")[0].trim(); }).filter(function (entry) { return entry.length > 0; });
+        if (acceptable.length > 0 && acceptable.indexOf(mediaType) === -1 && acceptable.indexOf("*/*") === -1 && acceptable.indexOf("application/*") === -1) { pm.expect.fail("the response media type " + mediaType + " was not offered in the request Accept header (" + accept + ") (GraphQL-over-HTTP 6.1)"); }
+    }
+    var wellFormed = gqlBody.data !== undefined || Array.isArray(gqlBody.errors);
+    if (mediaType === "application/graphql-response+json" && pm.response.code >= 200 && pm.response.code < 300 && !wellFormed) { pm.expect.fail("application/graphql-response+json forbids a 2xx status when the body is not a well-formed GraphQL response"); }
+    if (mediaType === "application/graphql-response+json" && !Object.prototype.hasOwnProperty.call(gqlBody, "data") && !(pm.response.code >= 400 && pm.response.code < 600)) { pm.expect.fail("application/graphql-response+json request-error results (no data entry) must use a 4xx or 5xx status (GraphQL-over-HTTP 6.4.2); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !(pm.response.code >= 200 && pm.response.code < 300)) { pm.expect.fail("an application/graphql-response+json response with non-null data must use a 2xx status (GraphQL-over-HTTP 6.4.1); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !Array.isArray(gqlBody.errors) && pm.response.code !== 200) { console.warn("[query subscribers] a fully successful GraphQL response should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && Array.isArray(gqlBody.errors) && gqlBody.errors.length > 0 && pm.response.code !== 294) { console.warn("[query subscribers] a partial-success GraphQL response (data with field errors) may use draft status 294 (GraphQL-over-HTTP status guidance, SHOULD-level); got status " + pm.response.code); }
+    if (mediaType === "application/json" && gqlBody.data !== undefined && gqlBody.data !== null && pm.response.code !== 200) { pm.expect.fail("a GraphQL response carrying data over application/json must be HTTP 200; got " + pm.response.code); }
+    if (mediaType === "application/json" && wellFormed && pm.response.code !== 200) { console.warn("[query subscribers] a well-formed GraphQL response over legacy application/json should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+});
+pm.test("[query subscribers] legacy application/json non-200 responses are not trusted as GraphQL", function () {
+    if (!gqlLegacyUntrusted) return;
+    pm.expect.fail("HTTP " + pm.response.code + " with Content-Type application/json is not a GraphQL response the client may rely on (GraphQL-over-HTTP 6.3.1); the GraphQL body assertions were skipped");
+});
+pm.test("[query subscribers] GraphQL response map follows the spec response format", function () {
+    if (gqlLegacyUntrusted) return;
+    var extraKeys = Object.keys(gqlBody).filter(function (key) { return key !== "data" && key !== "errors" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("the GraphQL response map must not contain entries other than data, errors, and extensions (GraphQL spec 7.1): " + extraKeys.join(", "));
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "data") && gqlBody.data !== null && (typeof gqlBody.data !== "object" || Array.isArray(gqlBody.data))) pm.expect.fail("the GraphQL data entry must be null or a map of root fields (GraphQL spec 7.1)");
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "extensions") && (typeof gqlBody.extensions !== "object" || gqlBody.extensions === null || Array.isArray(gqlBody.extensions))) pm.expect.fail("the GraphQL extensions entry must be a map (GraphQL spec 7.1)");
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data") && (!Array.isArray(gqlBody.errors) || gqlBody.errors.length === 0)) pm.expect.fail("a GraphQL request-error result (no data entry) must carry a non-empty errors list (GraphQL spec 7.1)");
+});
+pm.test("[query subscribers] GraphQL errors are well-formed and not a total failure", function () {
+    if (gqlLegacyUntrusted) return;
+    var errors = gqlBody.errors;
+    if (errors === undefined || errors === null) return;
+    pm.expect(errors, "GraphQL 'errors' must be an array when present").to.be.an("array");
+    if (errors.length === 0) pm.expect.fail("the GraphQL errors entry must not be an empty list when present (GraphQL spec 7.1)");
+    var seenErrorPaths = {};
+    errors.forEach(function (err, errIndex) {
+      pm.expect(err, "each GraphQL error must carry a message").to.be.an("object").that.has.property("message");
+      if (typeof err.message !== "string") pm.expect.fail("errors[" + errIndex + "].message must be a string (GraphQL spec 7.1.2)");
+      if (err.locations !== undefined && err.locations !== null) {
+        if (!Array.isArray(err.locations)) { pm.expect.fail("errors[" + errIndex + "].locations must be a list (GraphQL spec 7.1.2)"); return; }
+        err.locations.forEach(function (loc, locIndex) {
+          var locLabel = "errors[" + errIndex + "].locations[" + locIndex + "]";
+          if (!loc || typeof loc !== "object" || Array.isArray(loc)) { pm.expect.fail(locLabel + " must be a map with line and column (GraphQL spec 7.1.2)"); return; }
+          if (!Number.isInteger(loc.line) || loc.line < 1 || !Number.isInteger(loc.column) || loc.column < 1) pm.expect.fail(locLabel + " line and column must be positive integers starting from 1 (GraphQL spec 7.1.2)");
+        });
+      }
+      if (err.path !== undefined && err.path !== null) {
+        if (!Array.isArray(err.path)) { pm.expect.fail("errors[" + errIndex + "].path must be a list of path segments (GraphQL spec 7.1.2)"); return; }
+        err.path.forEach(function (segment, segIndex) { if (typeof segment !== "string" && !Number.isInteger(segment)) pm.expect.fail("errors[" + errIndex + "].path[" + segIndex + "] must be a string field name or an integer list index (GraphQL spec 7.1.2)"); });
+        if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) pm.expect.fail("errors[" + errIndex + "] carries a path (a field error), so the response must contain a data entry (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] !== "string") pm.expect.fail("errors[" + errIndex + "].path must begin with a response field name, not a list index (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] === "string" && err.path[0] !== "subscribers") pm.expect.fail("errors[" + errIndex + "].path names root response key " + JSON.stringify(err.path[0]) + " but the request selected only subscribers (GraphQL spec 7.1.2)");
+        var seenErrorPathKey = JSON.stringify(err.path);
+        if (seenErrorPaths[seenErrorPathKey]) pm.expect.fail("errors must contain at most one entry per unique response path (GraphQL spec 7.1.2); duplicate path: " + seenErrorPathKey);
+        seenErrorPaths[seenErrorPathKey] = true;
+      }
+      if (err.extensions !== undefined && err.extensions !== null && (typeof err.extensions !== "object" || Array.isArray(err.extensions))) pm.expect.fail("errors[" + errIndex + "].extensions must be a map (GraphQL spec 7.1.2)");
+    });
+    var hasData = gqlBody.data !== undefined && gqlBody.data !== null;
+    if (!hasData && errors.length > 0) { pm.expect.fail("GraphQL request returned errors and no data: " + JSON.stringify(errors)); }
+});
+pm.test("[query subscribers] data.subscribers is present", function () {
+    if (gqlLegacyUntrusted) return;
+    pm.expect(gqlBody.data, "response has no data object").to.exist;
+    pm.expect(gqlBody.data, "data is missing field 'subscribers'").to.have.property("subscribers");
+    if (gqlBody.data && typeof gqlBody.data === "object" && !Array.isArray(gqlBody.data)) {
+        var gqlDataKeys = Object.keys(gqlBody.data);
+        if (gqlDataKeys.length !== 1 || gqlDataKeys[0] !== "subscribers") pm.expect.fail("the data map must contain exactly the single requested root field 'subscribers' (GraphQL spec 7.1); got keys: " + gqlDataKeys.join(", "));
+    }
+    pm.expect(gqlBody.data["subscribers"], "subscribers is declared non-null but was null").to.not.be.null;
+});
+pm.test("[query subscribers] non-null field errors propagate per the spec", function () {
+    if (gqlLegacyUntrusted) return;
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) return;
+    var data = gqlBody.data;
+    var errors = Array.isArray(gqlBody.errors) ? gqlBody.errors : [];
+    if (data !== null && data && data["subscribers"] === null) pm.expect.fail("data.subscribers is declared non-null; a field error must propagate the null to the enclosing data map, not leave an interior null (GraphQL spec 6.4.4)");
+    if (data === null && errors.length === 0) pm.expect.fail("data is null but the errors list is empty; null propagation from a non-null field must be accompanied by a field error (GraphQL spec 6.4.4/7.1.2)");
+});
+pm.test("[query subscribers] data.subscribers matches schema return type", function () {
+    if (gqlLegacyUntrusted) return;
+    var value = gqlBody.data && gqlBody.data["subscribers"];
+    if (value === undefined || value === null) return;
+    pm.expect(value, "query.subscribers: expected a list").to.be.an("array");
+    value.forEach(function (__el) {
+        pm.expect(__el, "query.subscribers (list element): a non-null list item ([T!]) was null").to.not.be.null;
+        pm.expect(__el, "query.subscribers (list element): expected Subscriber object").to.be.an("object");
+        (function () {
+          var gqlActualKeys = Object.keys(__el).slice().sort();
+          var gqlExpectedKeys = ["displayName","email","id"];
+          if (JSON.stringify(gqlActualKeys) !== JSON.stringify(gqlExpectedKeys)) pm.expect.fail("query.subscribers (list element) (Subscriber): response object must contain exactly the selected fields" + " [" + gqlExpectedKeys.join(", ") + "]; got keys: " + gqlActualKeys.join(", "));
+          var gqlOrderedExpected = ["displayName","email","id"];
+          var gqlActualOrder = Object.keys(__el);
+          if (JSON.stringify(gqlActualOrder) === JSON.stringify(gqlOrderedExpected.slice().sort()) && JSON.stringify(gqlActualOrder) !== JSON.stringify(gqlOrderedExpected)) console.warn("query.subscribers (list element) (Subscriber): response field order should follow the selection set order (GraphQL spec 7.1, SHOULD)" + " [expected " + gqlOrderedExpected.join(", ") + "; got " + gqlActualOrder.join(", ") + "]");
+        })();
+        pm.expect(__el, "Subscriber is missing non-null field 'displayName'").to.have.property("displayName");
+        pm.expect(__el["displayName"], "Subscriber.displayName is declared non-null but was null").to.not.be.null;
+        if (__el["displayName"] !== undefined && __el["displayName"] !== null) {
+            pm.expect(__el["displayName"], "query.subscribers (list element).displayName: expected String scalar (serialized as a string)").to.be.a("string");
+        }
+        if (__el["email"] !== undefined && __el["email"] !== null) {
+            pm.expect(__el["email"], "query.subscribers (list element).email: expected String scalar (serialized as a string)").to.be.a("string");
+        }
+        pm.expect(__el, "Subscriber is missing non-null field 'id'").to.have.property("id");
+        pm.expect(__el["id"], "Subscriber.id is declared non-null but was null").to.not.be.null;
+        if (__el["id"] !== undefined && __el["id"] !== null) {
+            pm.expect(__el["id"], "query.subscribers (list element).id: expected ID scalar (serialized as a string)").to.be.a("string");
+        }
+    });
+});",
+    "id": "query.subscribers",
+  },
+  {
+    "exec": "var gqlBody = (function () { try { return pm.response.json() || {}; } catch (e) { return {}; } })();
+var gqlContentType = ((pm.response.headers && pm.response.headers.get && pm.response.headers.get("Content-Type")) || "").toLowerCase();
+var gqlMediaType = gqlContentType.split(";")[0].trim();
+var gqlHasRequestSurface = !!(pm.request && pm.request.body && pm.request.headers && typeof pm.request.headers.get === "function");
+var gqlRequestContentType = gqlHasRequestSurface ? ((pm.request.headers && pm.request.headers.get && pm.request.headers.get("Content-Type")) || "").toLowerCase() : "";
+var gqlRequestMediaType = gqlRequestContentType.split(";")[0].trim();
+var gqlRequestNormalizeMap = function (value, label) {
+    if (value === undefined) return { ok: true, value: undefined };
+    if (value === null) return { ok: true, value: null };
+    if (typeof value === "string") {
+        if (!value.trim()) return { ok: true, value: {} };
+        try { value = JSON.parse(value); }
+        catch (e) { return { ok: false, error: label + " must be valid JSON when supplied as a string: " + String((e && e.message) || e || "invalid JSON") }; }
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: label + " must be a JSON object map when present" };
+    return { ok: true, value: value };
+};
+var gqlRequestParsed = (function () {
+    if (!gqlHasRequestSurface) return { payload: null, error: "", unavailable: true };
+    var body = (pm.request && pm.request.body) || {};
+    var payload = null;
+    if (body && typeof body === "object" && body.graphql && typeof body.graphql === "object" && !Array.isArray(body.graphql)) {
+        payload = {};
+        Object.keys(body.graphql).forEach(function (key) { payload[key] = body.graphql[key]; });
+    } else if (typeof body.raw === "string") {
+        if (!body.raw.trim()) return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+        try { payload = JSON.parse(body.raw); }
+        catch (e) { return { payload: null, error: "GraphQL POST requests must carry valid JSON: " + String((e && e.message) || e || "invalid JSON") }; }
+    } else if (body && typeof body.raw === "object" && body.raw !== null && !Array.isArray(body.raw)) {
+        payload = body.raw;
+    } else {
+        return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { payload: null, error: "GraphQL POST request body must be a JSON object" };
+    var vars = gqlRequestNormalizeMap(payload.variables, "GraphQL request variables");
+    if (!vars.ok) return { payload: null, error: vars.error };
+    if (vars.value !== undefined) payload.variables = vars.value;
+    var extensions = gqlRequestNormalizeMap(payload.extensions, "GraphQL request extensions");
+    if (!extensions.ok) return { payload: null, error: extensions.error };
+    if (extensions.value !== undefined) payload.extensions = extensions.value;
+    return { payload: payload, error: "", unavailable: false };
+})();
+var gqlRequestPayload = gqlRequestParsed.payload;
+var gqlRequestPayloadError = gqlRequestParsed.error;
+var gqlRequestPayloadUnavailable = !!gqlRequestParsed.unavailable;
+var gqlRequestVariables = (gqlRequestPayload && gqlRequestPayload.variables && typeof gqlRequestPayload.variables === "object" && !Array.isArray(gqlRequestPayload.variables)) ? gqlRequestPayload.variables : {};
+var gqlLegacyUntrusted = gqlMediaType === "application/json" && pm.response.code !== 200;
+pm.test("[mutation provisionLine] HTTP transport is ok", function () {
+    pm.expect(pm.response.code, "GraphQL responses are HTTP 200 even when the data field carries errors").to.be.below(500);
+});
+pm.test("[mutation provisionLine] GraphQL POST request uses application/json", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (String((pm.request && pm.request.method) || "").toUpperCase() !== "POST") pm.expect.fail("generated GraphQL operation items must use HTTP POST");
+    if (gqlRequestMediaType !== "application/json") pm.expect.fail("GraphQL POST requests must use Content-Type application/json; got " + (gqlRequestMediaType || "<missing>"));
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlRequestContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") pm.expect.fail("GraphQL POST requests must use UTF-8 when a charset is declared; got " + charsetMatch[1]);
+});
+pm.test("[mutation provisionLine] GraphQL POST request body matches the JSON request shape", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var payload = gqlRequestPayload;
+    var extraKeys = Object.keys(payload).filter(function (key) { return key !== "query" && key !== "operationName" && key !== "variables" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("GraphQL POST request JSON may only contain query, operationName, variables, and extensions; got extra keys: " + extraKeys.join(", "));
+    if (typeof payload.query !== "string" || !payload.query.trim()) pm.expect.fail("GraphQL POST request JSON must contain a non-empty string query");
+    if (payload.operationName !== undefined && payload.operationName !== null && typeof payload.operationName !== "string") pm.expect.fail("GraphQL request operationName must be a string when present");
+    if (payload.variables !== undefined && payload.variables !== null && (typeof payload.variables !== "object" || Array.isArray(payload.variables))) pm.expect.fail("GraphQL request variables must be a JSON object map when present");
+    if (payload.extensions !== undefined && payload.extensions !== null && (typeof payload.extensions !== "object" || Array.isArray(payload.extensions))) pm.expect.fail("GraphQL request extensions must be a JSON object map when present");
+});
+pm.test("[mutation provisionLine] GraphQL-over-HTTP media type and status are consistent", function () {
+    var mediaType = gqlMediaType;
+    if (!mediaType) { pm.expect.fail("GraphQL-over-HTTP responses must declare their media type in a Content-Type header (GraphQL-over-HTTP 6.4)"); }
+    if (mediaType !== "application/graphql-response+json" && mediaType !== "application/json") { pm.expect.fail("GraphQL-over-HTTP responses use application/graphql-response+json or application/json; got: " + (mediaType || "<missing>")); }
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") { pm.expect.fail("GraphQL-over-HTTP responses must be encoded in UTF-8 (GraphQL-over-HTTP 6.4); got charset " + charsetMatch[1]); }
+    if (!charsetMatch) { console.warn("[mutation provisionLine] the response Content-Type omits an explicit charset; UTF-8 is assumed (GraphQL-over-HTTP 6.4, SHOULD)"); }
+    var accept = ((pm.request && pm.request.headers && pm.request.headers.get && pm.request.headers.get("Accept")) || "").toLowerCase();
+    if (accept && mediaType) {
+        var acceptable = accept.split(",").map(function (entry) { return entry.split(";")[0].trim(); }).filter(function (entry) { return entry.length > 0; });
+        if (acceptable.length > 0 && acceptable.indexOf(mediaType) === -1 && acceptable.indexOf("*/*") === -1 && acceptable.indexOf("application/*") === -1) { pm.expect.fail("the response media type " + mediaType + " was not offered in the request Accept header (" + accept + ") (GraphQL-over-HTTP 6.1)"); }
+    }
+    var wellFormed = gqlBody.data !== undefined || Array.isArray(gqlBody.errors);
+    if (mediaType === "application/graphql-response+json" && pm.response.code >= 200 && pm.response.code < 300 && !wellFormed) { pm.expect.fail("application/graphql-response+json forbids a 2xx status when the body is not a well-formed GraphQL response"); }
+    if (mediaType === "application/graphql-response+json" && !Object.prototype.hasOwnProperty.call(gqlBody, "data") && !(pm.response.code >= 400 && pm.response.code < 600)) { pm.expect.fail("application/graphql-response+json request-error results (no data entry) must use a 4xx or 5xx status (GraphQL-over-HTTP 6.4.2); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !(pm.response.code >= 200 && pm.response.code < 300)) { pm.expect.fail("an application/graphql-response+json response with non-null data must use a 2xx status (GraphQL-over-HTTP 6.4.1); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !Array.isArray(gqlBody.errors) && pm.response.code !== 200) { console.warn("[mutation provisionLine] a fully successful GraphQL response should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && Array.isArray(gqlBody.errors) && gqlBody.errors.length > 0 && pm.response.code !== 294) { console.warn("[mutation provisionLine] a partial-success GraphQL response (data with field errors) may use draft status 294 (GraphQL-over-HTTP status guidance, SHOULD-level); got status " + pm.response.code); }
+    if (mediaType === "application/json" && gqlBody.data !== undefined && gqlBody.data !== null && pm.response.code !== 200) { pm.expect.fail("a GraphQL response carrying data over application/json must be HTTP 200; got " + pm.response.code); }
+    if (mediaType === "application/json" && wellFormed && pm.response.code !== 200) { console.warn("[mutation provisionLine] a well-formed GraphQL response over legacy application/json should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+});
+pm.test("[mutation provisionLine] legacy application/json non-200 responses are not trusted as GraphQL", function () {
+    if (!gqlLegacyUntrusted) return;
+    pm.expect.fail("HTTP " + pm.response.code + " with Content-Type application/json is not a GraphQL response the client may rely on (GraphQL-over-HTTP 6.3.1); the GraphQL body assertions were skipped");
+});
+pm.test("[mutation provisionLine] GraphQL response map follows the spec response format", function () {
+    if (gqlLegacyUntrusted) return;
+    var extraKeys = Object.keys(gqlBody).filter(function (key) { return key !== "data" && key !== "errors" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("the GraphQL response map must not contain entries other than data, errors, and extensions (GraphQL spec 7.1): " + extraKeys.join(", "));
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "data") && gqlBody.data !== null && (typeof gqlBody.data !== "object" || Array.isArray(gqlBody.data))) pm.expect.fail("the GraphQL data entry must be null or a map of root fields (GraphQL spec 7.1)");
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "extensions") && (typeof gqlBody.extensions !== "object" || gqlBody.extensions === null || Array.isArray(gqlBody.extensions))) pm.expect.fail("the GraphQL extensions entry must be a map (GraphQL spec 7.1)");
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data") && (!Array.isArray(gqlBody.errors) || gqlBody.errors.length === 0)) pm.expect.fail("a GraphQL request-error result (no data entry) must carry a non-empty errors list (GraphQL spec 7.1)");
+});
+pm.test("[mutation provisionLine] GraphQL errors are well-formed and not a total failure", function () {
+    if (gqlLegacyUntrusted) return;
+    var errors = gqlBody.errors;
+    if (errors === undefined || errors === null) return;
+    pm.expect(errors, "GraphQL 'errors' must be an array when present").to.be.an("array");
+    if (errors.length === 0) pm.expect.fail("the GraphQL errors entry must not be an empty list when present (GraphQL spec 7.1)");
+    var seenErrorPaths = {};
+    errors.forEach(function (err, errIndex) {
+      pm.expect(err, "each GraphQL error must carry a message").to.be.an("object").that.has.property("message");
+      if (typeof err.message !== "string") pm.expect.fail("errors[" + errIndex + "].message must be a string (GraphQL spec 7.1.2)");
+      if (err.locations !== undefined && err.locations !== null) {
+        if (!Array.isArray(err.locations)) { pm.expect.fail("errors[" + errIndex + "].locations must be a list (GraphQL spec 7.1.2)"); return; }
+        err.locations.forEach(function (loc, locIndex) {
+          var locLabel = "errors[" + errIndex + "].locations[" + locIndex + "]";
+          if (!loc || typeof loc !== "object" || Array.isArray(loc)) { pm.expect.fail(locLabel + " must be a map with line and column (GraphQL spec 7.1.2)"); return; }
+          if (!Number.isInteger(loc.line) || loc.line < 1 || !Number.isInteger(loc.column) || loc.column < 1) pm.expect.fail(locLabel + " line and column must be positive integers starting from 1 (GraphQL spec 7.1.2)");
+        });
+      }
+      if (err.path !== undefined && err.path !== null) {
+        if (!Array.isArray(err.path)) { pm.expect.fail("errors[" + errIndex + "].path must be a list of path segments (GraphQL spec 7.1.2)"); return; }
+        err.path.forEach(function (segment, segIndex) { if (typeof segment !== "string" && !Number.isInteger(segment)) pm.expect.fail("errors[" + errIndex + "].path[" + segIndex + "] must be a string field name or an integer list index (GraphQL spec 7.1.2)"); });
+        if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) pm.expect.fail("errors[" + errIndex + "] carries a path (a field error), so the response must contain a data entry (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] !== "string") pm.expect.fail("errors[" + errIndex + "].path must begin with a response field name, not a list index (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] === "string" && err.path[0] !== "provisionLine") pm.expect.fail("errors[" + errIndex + "].path names root response key " + JSON.stringify(err.path[0]) + " but the request selected only provisionLine (GraphQL spec 7.1.2)");
+        var seenErrorPathKey = JSON.stringify(err.path);
+        if (seenErrorPaths[seenErrorPathKey]) pm.expect.fail("errors must contain at most one entry per unique response path (GraphQL spec 7.1.2); duplicate path: " + seenErrorPathKey);
+        seenErrorPaths[seenErrorPathKey] = true;
+      }
+      if (err.extensions !== undefined && err.extensions !== null && (typeof err.extensions !== "object" || Array.isArray(err.extensions))) pm.expect.fail("errors[" + errIndex + "].extensions must be a map (GraphQL spec 7.1.2)");
+    });
+    var hasData = gqlBody.data !== undefined && gqlBody.data !== null;
+    if (!hasData && errors.length > 0) { pm.expect.fail("GraphQL request returned errors and no data: " + JSON.stringify(errors)); }
+});
+pm.test("[mutation provisionLine] data.provisionLine is present", function () {
+    if (gqlLegacyUntrusted) return;
+    pm.expect(gqlBody.data, "response has no data object").to.exist;
+    pm.expect(gqlBody.data, "data is missing field 'provisionLine'").to.have.property("provisionLine");
+    if (gqlBody.data && typeof gqlBody.data === "object" && !Array.isArray(gqlBody.data)) {
+        var gqlDataKeys = Object.keys(gqlBody.data);
+        if (gqlDataKeys.length !== 1 || gqlDataKeys[0] !== "provisionLine") pm.expect.fail("the data map must contain exactly the single requested root field 'provisionLine' (GraphQL spec 7.1); got keys: " + gqlDataKeys.join(", "));
+    }
+    pm.expect(gqlBody.data["provisionLine"], "provisionLine is declared non-null but was null").to.not.be.null;
+});
+pm.test("[mutation provisionLine] non-null field errors propagate per the spec", function () {
+    if (gqlLegacyUntrusted) return;
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) return;
+    var data = gqlBody.data;
+    var errors = Array.isArray(gqlBody.errors) ? gqlBody.errors : [];
+    if (data !== null && data && data["provisionLine"] === null) pm.expect.fail("data.provisionLine is declared non-null; a field error must propagate the null to the enclosing data map, not leave an interior null (GraphQL spec 6.4.4)");
+    if (data === null && errors.length === 0) pm.expect.fail("data is null but the errors list is empty; null propagation from a non-null field must be accompanied by a field error (GraphQL spec 6.4.4/7.1.2)");
+});
+pm.test("[mutation provisionLine] data.provisionLine matches schema return type", function () {
+    if (gqlLegacyUntrusted) return;
+    var value = gqlBody.data && gqlBody.data["provisionLine"];
+    if (value === undefined || value === null) return;
+    pm.expect(value, "mutation.provisionLine: expected Line object").to.be.an("object");
+    (function () {
+      var gqlActualKeys = Object.keys(value).slice().sort();
+      var gqlExpectedKeys = ["activatedAt","id","msisdn","status"];
+      if (JSON.stringify(gqlActualKeys) !== JSON.stringify(gqlExpectedKeys)) pm.expect.fail("mutation.provisionLine (Line): response object must contain exactly the selected fields" + " [" + gqlExpectedKeys.join(", ") + "]; got keys: " + gqlActualKeys.join(", "));
+      var gqlOrderedExpected = ["activatedAt","id","msisdn","status"];
+      var gqlActualOrder = Object.keys(value);
+      if (JSON.stringify(gqlActualOrder) === JSON.stringify(gqlOrderedExpected.slice().sort()) && JSON.stringify(gqlActualOrder) !== JSON.stringify(gqlOrderedExpected)) console.warn("mutation.provisionLine (Line): response field order should follow the selection set order (GraphQL spec 7.1, SHOULD)" + " [expected " + gqlOrderedExpected.join(", ") + "; got " + gqlActualOrder.join(", ") + "]");
+    })();
+    pm.expect(value, "Line is missing non-null field 'id'").to.have.property("id");
+    pm.expect(value["id"], "Line.id is declared non-null but was null").to.not.be.null;
+    if (value["id"] !== undefined && value["id"] !== null) {
+        pm.expect(value["id"], "mutation.provisionLine.id: expected ID scalar (serialized as a string)").to.be.a("string");
+    }
+    pm.expect(value, "Line is missing non-null field 'msisdn'").to.have.property("msisdn");
+    pm.expect(value["msisdn"], "Line.msisdn is declared non-null but was null").to.not.be.null;
+    if (value["msisdn"] !== undefined && value["msisdn"] !== null) {
+        pm.expect(value["msisdn"], "mutation.provisionLine.msisdn: expected String scalar (serialized as a string)").to.be.a("string");
+    }
+    pm.expect(value, "Line is missing non-null field 'status'").to.have.property("status");
+    pm.expect(value["status"], "Line.status is declared non-null but was null").to.not.be.null;
+    if (value["status"] !== undefined && value["status"] !== null) {
+        pm.expect(value["status"], "mutation.provisionLine.status: expected enum LineStatus as string").to.be.a("string");
+        pm.expect(value["status"], "mutation.provisionLine.status: value is not a member of enum LineStatus").to.be.oneOf(["ACTIVE","SUSPENDED","PORTING"]);
+    }
+});
+pm.test("[mutation provisionLine] required variables are supplied", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var vars = gqlRequestVariables;
+    var required = ["input"];
+    required.forEach(function (name) {
+        pm.expect(vars, "required GraphQL variable '" + name + "' was not supplied in the request").to.have.property(name);
+    });
+});",
+    "id": "mutation.provisionLine",
+  },
+  {
+    "exec": "var gqlBody = (function () { try { return pm.response.json() || {}; } catch (e) { return {}; } })();
+var gqlContentType = ((pm.response.headers && pm.response.headers.get && pm.response.headers.get("Content-Type")) || "").toLowerCase();
+var gqlMediaType = gqlContentType.split(";")[0].trim();
+var gqlHasRequestSurface = !!(pm.request && pm.request.body && pm.request.headers && typeof pm.request.headers.get === "function");
+var gqlRequestContentType = gqlHasRequestSurface ? ((pm.request.headers && pm.request.headers.get && pm.request.headers.get("Content-Type")) || "").toLowerCase() : "";
+var gqlRequestMediaType = gqlRequestContentType.split(";")[0].trim();
+var gqlRequestNormalizeMap = function (value, label) {
+    if (value === undefined) return { ok: true, value: undefined };
+    if (value === null) return { ok: true, value: null };
+    if (typeof value === "string") {
+        if (!value.trim()) return { ok: true, value: {} };
+        try { value = JSON.parse(value); }
+        catch (e) { return { ok: false, error: label + " must be valid JSON when supplied as a string: " + String((e && e.message) || e || "invalid JSON") }; }
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: label + " must be a JSON object map when present" };
+    return { ok: true, value: value };
+};
+var gqlRequestParsed = (function () {
+    if (!gqlHasRequestSurface) return { payload: null, error: "", unavailable: true };
+    var body = (pm.request && pm.request.body) || {};
+    var payload = null;
+    if (body && typeof body === "object" && body.graphql && typeof body.graphql === "object" && !Array.isArray(body.graphql)) {
+        payload = {};
+        Object.keys(body.graphql).forEach(function (key) { payload[key] = body.graphql[key]; });
+    } else if (typeof body.raw === "string") {
+        if (!body.raw.trim()) return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+        try { payload = JSON.parse(body.raw); }
+        catch (e) { return { payload: null, error: "GraphQL POST requests must carry valid JSON: " + String((e && e.message) || e || "invalid JSON") }; }
+    } else if (body && typeof body.raw === "object" && body.raw !== null && !Array.isArray(body.raw)) {
+        payload = body.raw;
+    } else {
+        return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { payload: null, error: "GraphQL POST request body must be a JSON object" };
+    var vars = gqlRequestNormalizeMap(payload.variables, "GraphQL request variables");
+    if (!vars.ok) return { payload: null, error: vars.error };
+    if (vars.value !== undefined) payload.variables = vars.value;
+    var extensions = gqlRequestNormalizeMap(payload.extensions, "GraphQL request extensions");
+    if (!extensions.ok) return { payload: null, error: extensions.error };
+    if (extensions.value !== undefined) payload.extensions = extensions.value;
+    return { payload: payload, error: "", unavailable: false };
+})();
+var gqlRequestPayload = gqlRequestParsed.payload;
+var gqlRequestPayloadError = gqlRequestParsed.error;
+var gqlRequestPayloadUnavailable = !!gqlRequestParsed.unavailable;
+var gqlRequestVariables = (gqlRequestPayload && gqlRequestPayload.variables && typeof gqlRequestPayload.variables === "object" && !Array.isArray(gqlRequestPayload.variables)) ? gqlRequestPayload.variables : {};
+var gqlLegacyUntrusted = gqlMediaType === "application/json" && pm.response.code !== 200;
+pm.test("[mutation suspendLine] HTTP transport is ok", function () {
+    pm.expect(pm.response.code, "GraphQL responses are HTTP 200 even when the data field carries errors").to.be.below(500);
+});
+pm.test("[mutation suspendLine] GraphQL POST request uses application/json", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (String((pm.request && pm.request.method) || "").toUpperCase() !== "POST") pm.expect.fail("generated GraphQL operation items must use HTTP POST");
+    if (gqlRequestMediaType !== "application/json") pm.expect.fail("GraphQL POST requests must use Content-Type application/json; got " + (gqlRequestMediaType || "<missing>"));
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlRequestContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") pm.expect.fail("GraphQL POST requests must use UTF-8 when a charset is declared; got " + charsetMatch[1]);
+});
+pm.test("[mutation suspendLine] GraphQL POST request body matches the JSON request shape", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var payload = gqlRequestPayload;
+    var extraKeys = Object.keys(payload).filter(function (key) { return key !== "query" && key !== "operationName" && key !== "variables" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("GraphQL POST request JSON may only contain query, operationName, variables, and extensions; got extra keys: " + extraKeys.join(", "));
+    if (typeof payload.query !== "string" || !payload.query.trim()) pm.expect.fail("GraphQL POST request JSON must contain a non-empty string query");
+    if (payload.operationName !== undefined && payload.operationName !== null && typeof payload.operationName !== "string") pm.expect.fail("GraphQL request operationName must be a string when present");
+    if (payload.variables !== undefined && payload.variables !== null && (typeof payload.variables !== "object" || Array.isArray(payload.variables))) pm.expect.fail("GraphQL request variables must be a JSON object map when present");
+    if (payload.extensions !== undefined && payload.extensions !== null && (typeof payload.extensions !== "object" || Array.isArray(payload.extensions))) pm.expect.fail("GraphQL request extensions must be a JSON object map when present");
+});
+pm.test("[mutation suspendLine] GraphQL-over-HTTP media type and status are consistent", function () {
+    var mediaType = gqlMediaType;
+    if (!mediaType) { pm.expect.fail("GraphQL-over-HTTP responses must declare their media type in a Content-Type header (GraphQL-over-HTTP 6.4)"); }
+    if (mediaType !== "application/graphql-response+json" && mediaType !== "application/json") { pm.expect.fail("GraphQL-over-HTTP responses use application/graphql-response+json or application/json; got: " + (mediaType || "<missing>")); }
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") { pm.expect.fail("GraphQL-over-HTTP responses must be encoded in UTF-8 (GraphQL-over-HTTP 6.4); got charset " + charsetMatch[1]); }
+    if (!charsetMatch) { console.warn("[mutation suspendLine] the response Content-Type omits an explicit charset; UTF-8 is assumed (GraphQL-over-HTTP 6.4, SHOULD)"); }
+    var accept = ((pm.request && pm.request.headers && pm.request.headers.get && pm.request.headers.get("Accept")) || "").toLowerCase();
+    if (accept && mediaType) {
+        var acceptable = accept.split(",").map(function (entry) { return entry.split(";")[0].trim(); }).filter(function (entry) { return entry.length > 0; });
+        if (acceptable.length > 0 && acceptable.indexOf(mediaType) === -1 && acceptable.indexOf("*/*") === -1 && acceptable.indexOf("application/*") === -1) { pm.expect.fail("the response media type " + mediaType + " was not offered in the request Accept header (" + accept + ") (GraphQL-over-HTTP 6.1)"); }
+    }
+    var wellFormed = gqlBody.data !== undefined || Array.isArray(gqlBody.errors);
+    if (mediaType === "application/graphql-response+json" && pm.response.code >= 200 && pm.response.code < 300 && !wellFormed) { pm.expect.fail("application/graphql-response+json forbids a 2xx status when the body is not a well-formed GraphQL response"); }
+    if (mediaType === "application/graphql-response+json" && !Object.prototype.hasOwnProperty.call(gqlBody, "data") && !(pm.response.code >= 400 && pm.response.code < 600)) { pm.expect.fail("application/graphql-response+json request-error results (no data entry) must use a 4xx or 5xx status (GraphQL-over-HTTP 6.4.2); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !(pm.response.code >= 200 && pm.response.code < 300)) { pm.expect.fail("an application/graphql-response+json response with non-null data must use a 2xx status (GraphQL-over-HTTP 6.4.1); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !Array.isArray(gqlBody.errors) && pm.response.code !== 200) { console.warn("[mutation suspendLine] a fully successful GraphQL response should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && Array.isArray(gqlBody.errors) && gqlBody.errors.length > 0 && pm.response.code !== 294) { console.warn("[mutation suspendLine] a partial-success GraphQL response (data with field errors) may use draft status 294 (GraphQL-over-HTTP status guidance, SHOULD-level); got status " + pm.response.code); }
+    if (mediaType === "application/json" && gqlBody.data !== undefined && gqlBody.data !== null && pm.response.code !== 200) { pm.expect.fail("a GraphQL response carrying data over application/json must be HTTP 200; got " + pm.response.code); }
+    if (mediaType === "application/json" && wellFormed && pm.response.code !== 200) { console.warn("[mutation suspendLine] a well-formed GraphQL response over legacy application/json should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+});
+pm.test("[mutation suspendLine] legacy application/json non-200 responses are not trusted as GraphQL", function () {
+    if (!gqlLegacyUntrusted) return;
+    pm.expect.fail("HTTP " + pm.response.code + " with Content-Type application/json is not a GraphQL response the client may rely on (GraphQL-over-HTTP 6.3.1); the GraphQL body assertions were skipped");
+});
+pm.test("[mutation suspendLine] GraphQL response map follows the spec response format", function () {
+    if (gqlLegacyUntrusted) return;
+    var extraKeys = Object.keys(gqlBody).filter(function (key) { return key !== "data" && key !== "errors" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("the GraphQL response map must not contain entries other than data, errors, and extensions (GraphQL spec 7.1): " + extraKeys.join(", "));
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "data") && gqlBody.data !== null && (typeof gqlBody.data !== "object" || Array.isArray(gqlBody.data))) pm.expect.fail("the GraphQL data entry must be null or a map of root fields (GraphQL spec 7.1)");
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "extensions") && (typeof gqlBody.extensions !== "object" || gqlBody.extensions === null || Array.isArray(gqlBody.extensions))) pm.expect.fail("the GraphQL extensions entry must be a map (GraphQL spec 7.1)");
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data") && (!Array.isArray(gqlBody.errors) || gqlBody.errors.length === 0)) pm.expect.fail("a GraphQL request-error result (no data entry) must carry a non-empty errors list (GraphQL spec 7.1)");
+});
+pm.test("[mutation suspendLine] GraphQL errors are well-formed and not a total failure", function () {
+    if (gqlLegacyUntrusted) return;
+    var errors = gqlBody.errors;
+    if (errors === undefined || errors === null) return;
+    pm.expect(errors, "GraphQL 'errors' must be an array when present").to.be.an("array");
+    if (errors.length === 0) pm.expect.fail("the GraphQL errors entry must not be an empty list when present (GraphQL spec 7.1)");
+    var seenErrorPaths = {};
+    errors.forEach(function (err, errIndex) {
+      pm.expect(err, "each GraphQL error must carry a message").to.be.an("object").that.has.property("message");
+      if (typeof err.message !== "string") pm.expect.fail("errors[" + errIndex + "].message must be a string (GraphQL spec 7.1.2)");
+      if (err.locations !== undefined && err.locations !== null) {
+        if (!Array.isArray(err.locations)) { pm.expect.fail("errors[" + errIndex + "].locations must be a list (GraphQL spec 7.1.2)"); return; }
+        err.locations.forEach(function (loc, locIndex) {
+          var locLabel = "errors[" + errIndex + "].locations[" + locIndex + "]";
+          if (!loc || typeof loc !== "object" || Array.isArray(loc)) { pm.expect.fail(locLabel + " must be a map with line and column (GraphQL spec 7.1.2)"); return; }
+          if (!Number.isInteger(loc.line) || loc.line < 1 || !Number.isInteger(loc.column) || loc.column < 1) pm.expect.fail(locLabel + " line and column must be positive integers starting from 1 (GraphQL spec 7.1.2)");
+        });
+      }
+      if (err.path !== undefined && err.path !== null) {
+        if (!Array.isArray(err.path)) { pm.expect.fail("errors[" + errIndex + "].path must be a list of path segments (GraphQL spec 7.1.2)"); return; }
+        err.path.forEach(function (segment, segIndex) { if (typeof segment !== "string" && !Number.isInteger(segment)) pm.expect.fail("errors[" + errIndex + "].path[" + segIndex + "] must be a string field name or an integer list index (GraphQL spec 7.1.2)"); });
+        if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) pm.expect.fail("errors[" + errIndex + "] carries a path (a field error), so the response must contain a data entry (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] !== "string") pm.expect.fail("errors[" + errIndex + "].path must begin with a response field name, not a list index (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] === "string" && err.path[0] !== "suspendLine") pm.expect.fail("errors[" + errIndex + "].path names root response key " + JSON.stringify(err.path[0]) + " but the request selected only suspendLine (GraphQL spec 7.1.2)");
+        var seenErrorPathKey = JSON.stringify(err.path);
+        if (seenErrorPaths[seenErrorPathKey]) pm.expect.fail("errors must contain at most one entry per unique response path (GraphQL spec 7.1.2); duplicate path: " + seenErrorPathKey);
+        seenErrorPaths[seenErrorPathKey] = true;
+      }
+      if (err.extensions !== undefined && err.extensions !== null && (typeof err.extensions !== "object" || Array.isArray(err.extensions))) pm.expect.fail("errors[" + errIndex + "].extensions must be a map (GraphQL spec 7.1.2)");
+    });
+    var hasData = gqlBody.data !== undefined && gqlBody.data !== null;
+    if (!hasData && errors.length > 0) { pm.expect.fail("GraphQL request returned errors and no data: " + JSON.stringify(errors)); }
+});
+pm.test("[mutation suspendLine] data.suspendLine is present", function () {
+    if (gqlLegacyUntrusted) return;
+    pm.expect(gqlBody.data, "response has no data object").to.exist;
+    pm.expect(gqlBody.data, "data is missing field 'suspendLine'").to.have.property("suspendLine");
+    if (gqlBody.data && typeof gqlBody.data === "object" && !Array.isArray(gqlBody.data)) {
+        var gqlDataKeys = Object.keys(gqlBody.data);
+        if (gqlDataKeys.length !== 1 || gqlDataKeys[0] !== "suspendLine") pm.expect.fail("the data map must contain exactly the single requested root field 'suspendLine' (GraphQL spec 7.1); got keys: " + gqlDataKeys.join(", "));
+    }
+    pm.expect(gqlBody.data["suspendLine"], "suspendLine is declared non-null but was null").to.not.be.null;
+});
+pm.test("[mutation suspendLine] non-null field errors propagate per the spec", function () {
+    if (gqlLegacyUntrusted) return;
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) return;
+    var data = gqlBody.data;
+    var errors = Array.isArray(gqlBody.errors) ? gqlBody.errors : [];
+    if (data !== null && data && data["suspendLine"] === null) pm.expect.fail("data.suspendLine is declared non-null; a field error must propagate the null to the enclosing data map, not leave an interior null (GraphQL spec 6.4.4)");
+    if (data === null && errors.length === 0) pm.expect.fail("data is null but the errors list is empty; null propagation from a non-null field must be accompanied by a field error (GraphQL spec 6.4.4/7.1.2)");
+});
+pm.test("[mutation suspendLine] data.suspendLine matches schema return type", function () {
+    if (gqlLegacyUntrusted) return;
+    var value = gqlBody.data && gqlBody.data["suspendLine"];
+    if (value === undefined || value === null) return;
+    pm.expect(value, "mutation.suspendLine: expected Line object").to.be.an("object");
+    (function () {
+      var gqlActualKeys = Object.keys(value).slice().sort();
+      var gqlExpectedKeys = ["activatedAt","id","msisdn","status"];
+      if (JSON.stringify(gqlActualKeys) !== JSON.stringify(gqlExpectedKeys)) pm.expect.fail("mutation.suspendLine (Line): response object must contain exactly the selected fields" + " [" + gqlExpectedKeys.join(", ") + "]; got keys: " + gqlActualKeys.join(", "));
+      var gqlOrderedExpected = ["activatedAt","id","msisdn","status"];
+      var gqlActualOrder = Object.keys(value);
+      if (JSON.stringify(gqlActualOrder) === JSON.stringify(gqlOrderedExpected.slice().sort()) && JSON.stringify(gqlActualOrder) !== JSON.stringify(gqlOrderedExpected)) console.warn("mutation.suspendLine (Line): response field order should follow the selection set order (GraphQL spec 7.1, SHOULD)" + " [expected " + gqlOrderedExpected.join(", ") + "; got " + gqlActualOrder.join(", ") + "]");
+    })();
+    pm.expect(value, "Line is missing non-null field 'id'").to.have.property("id");
+    pm.expect(value["id"], "Line.id is declared non-null but was null").to.not.be.null;
+    if (value["id"] !== undefined && value["id"] !== null) {
+        pm.expect(value["id"], "mutation.suspendLine.id: expected ID scalar (serialized as a string)").to.be.a("string");
+    }
+    pm.expect(value, "Line is missing non-null field 'msisdn'").to.have.property("msisdn");
+    pm.expect(value["msisdn"], "Line.msisdn is declared non-null but was null").to.not.be.null;
+    if (value["msisdn"] !== undefined && value["msisdn"] !== null) {
+        pm.expect(value["msisdn"], "mutation.suspendLine.msisdn: expected String scalar (serialized as a string)").to.be.a("string");
+    }
+    pm.expect(value, "Line is missing non-null field 'status'").to.have.property("status");
+    pm.expect(value["status"], "Line.status is declared non-null but was null").to.not.be.null;
+    if (value["status"] !== undefined && value["status"] !== null) {
+        pm.expect(value["status"], "mutation.suspendLine.status: expected enum LineStatus as string").to.be.a("string");
+        pm.expect(value["status"], "mutation.suspendLine.status: value is not a member of enum LineStatus").to.be.oneOf(["ACTIVE","SUSPENDED","PORTING"]);
+    }
+});
+pm.test("[mutation suspendLine] required variables are supplied", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var vars = gqlRequestVariables;
+    var required = ["id"];
+    required.forEach(function (name) {
+        pm.expect(vars, "required GraphQL variable '" + name + "' was not supplied in the request").to.have.property(name);
+    });
+});",
+    "id": "mutation.suspendLine",
+  },
+  {
+    "exec": "var gqlBody = (function () { try { return pm.response.json() || {}; } catch (e) { return {}; } })();
+var gqlContentType = ((pm.response.headers && pm.response.headers.get && pm.response.headers.get("Content-Type")) || "").toLowerCase();
+var gqlMediaType = gqlContentType.split(";")[0].trim();
+var gqlHasRequestSurface = !!(pm.request && pm.request.body && pm.request.headers && typeof pm.request.headers.get === "function");
+var gqlRequestContentType = gqlHasRequestSurface ? ((pm.request.headers && pm.request.headers.get && pm.request.headers.get("Content-Type")) || "").toLowerCase() : "";
+var gqlRequestMediaType = gqlRequestContentType.split(";")[0].trim();
+var gqlRequestNormalizeMap = function (value, label) {
+    if (value === undefined) return { ok: true, value: undefined };
+    if (value === null) return { ok: true, value: null };
+    if (typeof value === "string") {
+        if (!value.trim()) return { ok: true, value: {} };
+        try { value = JSON.parse(value); }
+        catch (e) { return { ok: false, error: label + " must be valid JSON when supplied as a string: " + String((e && e.message) || e || "invalid JSON") }; }
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: label + " must be a JSON object map when present" };
+    return { ok: true, value: value };
+};
+var gqlRequestParsed = (function () {
+    if (!gqlHasRequestSurface) return { payload: null, error: "", unavailable: true };
+    var body = (pm.request && pm.request.body) || {};
+    var payload = null;
+    if (body && typeof body === "object" && body.graphql && typeof body.graphql === "object" && !Array.isArray(body.graphql)) {
+        payload = {};
+        Object.keys(body.graphql).forEach(function (key) { payload[key] = body.graphql[key]; });
+    } else if (typeof body.raw === "string") {
+        if (!body.raw.trim()) return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+        try { payload = JSON.parse(body.raw); }
+        catch (e) { return { payload: null, error: "GraphQL POST requests must carry valid JSON: " + String((e && e.message) || e || "invalid JSON") }; }
+    } else if (body && typeof body.raw === "object" && body.raw !== null && !Array.isArray(body.raw)) {
+        payload = body.raw;
+    } else {
+        return { payload: null, error: "GraphQL POST requests must carry a JSON object request body" };
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { payload: null, error: "GraphQL POST request body must be a JSON object" };
+    var vars = gqlRequestNormalizeMap(payload.variables, "GraphQL request variables");
+    if (!vars.ok) return { payload: null, error: vars.error };
+    if (vars.value !== undefined) payload.variables = vars.value;
+    var extensions = gqlRequestNormalizeMap(payload.extensions, "GraphQL request extensions");
+    if (!extensions.ok) return { payload: null, error: extensions.error };
+    if (extensions.value !== undefined) payload.extensions = extensions.value;
+    return { payload: payload, error: "", unavailable: false };
+})();
+var gqlRequestPayload = gqlRequestParsed.payload;
+var gqlRequestPayloadError = gqlRequestParsed.error;
+var gqlRequestPayloadUnavailable = !!gqlRequestParsed.unavailable;
+var gqlRequestVariables = (gqlRequestPayload && gqlRequestPayload.variables && typeof gqlRequestPayload.variables === "object" && !Array.isArray(gqlRequestPayload.variables)) ? gqlRequestPayload.variables : {};
+var gqlLegacyUntrusted = gqlMediaType === "application/json" && pm.response.code !== 200;
+pm.test("[subscription lineStatusChanged] HTTP transport is ok", function () {
+    pm.expect(pm.response.code, "GraphQL responses are HTTP 200 even when the data field carries errors").to.be.below(500);
+});
+pm.test("[subscription lineStatusChanged] GraphQL POST request uses application/json", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (String((pm.request && pm.request.method) || "").toUpperCase() !== "POST") pm.expect.fail("generated GraphQL operation items must use HTTP POST");
+    if (gqlRequestMediaType !== "application/json") pm.expect.fail("GraphQL POST requests must use Content-Type application/json; got " + (gqlRequestMediaType || "<missing>"));
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlRequestContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") pm.expect.fail("GraphQL POST requests must use UTF-8 when a charset is declared; got " + charsetMatch[1]);
+});
+pm.test("[subscription lineStatusChanged] GraphQL POST request body matches the JSON request shape", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var payload = gqlRequestPayload;
+    var extraKeys = Object.keys(payload).filter(function (key) { return key !== "query" && key !== "operationName" && key !== "variables" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("GraphQL POST request JSON may only contain query, operationName, variables, and extensions; got extra keys: " + extraKeys.join(", "));
+    if (typeof payload.query !== "string" || !payload.query.trim()) pm.expect.fail("GraphQL POST request JSON must contain a non-empty string query");
+    if (payload.operationName !== undefined && payload.operationName !== null && typeof payload.operationName !== "string") pm.expect.fail("GraphQL request operationName must be a string when present");
+    if (payload.variables !== undefined && payload.variables !== null && (typeof payload.variables !== "object" || Array.isArray(payload.variables))) pm.expect.fail("GraphQL request variables must be a JSON object map when present");
+    if (payload.extensions !== undefined && payload.extensions !== null && (typeof payload.extensions !== "object" || Array.isArray(payload.extensions))) pm.expect.fail("GraphQL request extensions must be a JSON object map when present");
+});
+pm.test("[subscription lineStatusChanged] GraphQL-over-HTTP media type and status are consistent", function () {
+    var mediaType = gqlMediaType;
+    if (!mediaType) { pm.expect.fail("GraphQL-over-HTTP responses must declare their media type in a Content-Type header (GraphQL-over-HTTP 6.4)"); }
+    if (mediaType !== "application/graphql-response+json" && mediaType !== "application/json") { pm.expect.fail("GraphQL-over-HTTP responses use application/graphql-response+json or application/json; got: " + (mediaType || "<missing>")); }
+    var charsetMatch = /charset=\\s*"?([^;"\\s]+)/.exec(gqlContentType);
+    if (charsetMatch && charsetMatch[1] !== "utf-8" && charsetMatch[1] !== "utf8") { pm.expect.fail("GraphQL-over-HTTP responses must be encoded in UTF-8 (GraphQL-over-HTTP 6.4); got charset " + charsetMatch[1]); }
+    if (!charsetMatch) { console.warn("[subscription lineStatusChanged] the response Content-Type omits an explicit charset; UTF-8 is assumed (GraphQL-over-HTTP 6.4, SHOULD)"); }
+    var accept = ((pm.request && pm.request.headers && pm.request.headers.get && pm.request.headers.get("Accept")) || "").toLowerCase();
+    if (accept && mediaType) {
+        var acceptable = accept.split(",").map(function (entry) { return entry.split(";")[0].trim(); }).filter(function (entry) { return entry.length > 0; });
+        if (acceptable.length > 0 && acceptable.indexOf(mediaType) === -1 && acceptable.indexOf("*/*") === -1 && acceptable.indexOf("application/*") === -1) { pm.expect.fail("the response media type " + mediaType + " was not offered in the request Accept header (" + accept + ") (GraphQL-over-HTTP 6.1)"); }
+    }
+    var wellFormed = gqlBody.data !== undefined || Array.isArray(gqlBody.errors);
+    if (mediaType === "application/graphql-response+json" && pm.response.code >= 200 && pm.response.code < 300 && !wellFormed) { pm.expect.fail("application/graphql-response+json forbids a 2xx status when the body is not a well-formed GraphQL response"); }
+    if (mediaType === "application/graphql-response+json" && !Object.prototype.hasOwnProperty.call(gqlBody, "data") && !(pm.response.code >= 400 && pm.response.code < 600)) { pm.expect.fail("application/graphql-response+json request-error results (no data entry) must use a 4xx or 5xx status (GraphQL-over-HTTP 6.4.2); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !(pm.response.code >= 200 && pm.response.code < 300)) { pm.expect.fail("an application/graphql-response+json response with non-null data must use a 2xx status (GraphQL-over-HTTP 6.4.1); got " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && !Array.isArray(gqlBody.errors) && pm.response.code !== 200) { console.warn("[subscription lineStatusChanged] a fully successful GraphQL response should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+    if (mediaType === "application/graphql-response+json" && gqlBody.data !== undefined && gqlBody.data !== null && Array.isArray(gqlBody.errors) && gqlBody.errors.length > 0 && pm.response.code !== 294) { console.warn("[subscription lineStatusChanged] a partial-success GraphQL response (data with field errors) may use draft status 294 (GraphQL-over-HTTP status guidance, SHOULD-level); got status " + pm.response.code); }
+    if (mediaType === "application/json" && gqlBody.data !== undefined && gqlBody.data !== null && pm.response.code !== 200) { pm.expect.fail("a GraphQL response carrying data over application/json must be HTTP 200; got " + pm.response.code); }
+    if (mediaType === "application/json" && wellFormed && pm.response.code !== 200) { console.warn("[subscription lineStatusChanged] a well-formed GraphQL response over legacy application/json should use HTTP 200 (GraphQL-over-HTTP 6.4.1, SHOULD); got status " + pm.response.code); }
+});
+pm.test("[subscription lineStatusChanged] legacy application/json non-200 responses are not trusted as GraphQL", function () {
+    if (!gqlLegacyUntrusted) return;
+    pm.expect.fail("HTTP " + pm.response.code + " with Content-Type application/json is not a GraphQL response the client may rely on (GraphQL-over-HTTP 6.3.1); the GraphQL body assertions were skipped");
+});
+pm.test("[subscription lineStatusChanged] GraphQL response map follows the spec response format", function () {
+    if (gqlLegacyUntrusted) return;
+    var extraKeys = Object.keys(gqlBody).filter(function (key) { return key !== "data" && key !== "errors" && key !== "extensions"; });
+    if (extraKeys.length > 0) pm.expect.fail("the GraphQL response map must not contain entries other than data, errors, and extensions (GraphQL spec 7.1): " + extraKeys.join(", "));
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "data") && gqlBody.data !== null && (typeof gqlBody.data !== "object" || Array.isArray(gqlBody.data))) pm.expect.fail("the GraphQL data entry must be null or a map of root fields (GraphQL spec 7.1)");
+    if (Object.prototype.hasOwnProperty.call(gqlBody, "extensions") && (typeof gqlBody.extensions !== "object" || gqlBody.extensions === null || Array.isArray(gqlBody.extensions))) pm.expect.fail("the GraphQL extensions entry must be a map (GraphQL spec 7.1)");
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data") && (!Array.isArray(gqlBody.errors) || gqlBody.errors.length === 0)) pm.expect.fail("a GraphQL request-error result (no data entry) must carry a non-empty errors list (GraphQL spec 7.1)");
+});
+pm.test("[subscription lineStatusChanged] GraphQL errors are well-formed and not a total failure", function () {
+    if (gqlLegacyUntrusted) return;
+    var errors = gqlBody.errors;
+    if (errors === undefined || errors === null) return;
+    pm.expect(errors, "GraphQL 'errors' must be an array when present").to.be.an("array");
+    if (errors.length === 0) pm.expect.fail("the GraphQL errors entry must not be an empty list when present (GraphQL spec 7.1)");
+    var seenErrorPaths = {};
+    errors.forEach(function (err, errIndex) {
+      pm.expect(err, "each GraphQL error must carry a message").to.be.an("object").that.has.property("message");
+      if (typeof err.message !== "string") pm.expect.fail("errors[" + errIndex + "].message must be a string (GraphQL spec 7.1.2)");
+      if (err.locations !== undefined && err.locations !== null) {
+        if (!Array.isArray(err.locations)) { pm.expect.fail("errors[" + errIndex + "].locations must be a list (GraphQL spec 7.1.2)"); return; }
+        err.locations.forEach(function (loc, locIndex) {
+          var locLabel = "errors[" + errIndex + "].locations[" + locIndex + "]";
+          if (!loc || typeof loc !== "object" || Array.isArray(loc)) { pm.expect.fail(locLabel + " must be a map with line and column (GraphQL spec 7.1.2)"); return; }
+          if (!Number.isInteger(loc.line) || loc.line < 1 || !Number.isInteger(loc.column) || loc.column < 1) pm.expect.fail(locLabel + " line and column must be positive integers starting from 1 (GraphQL spec 7.1.2)");
+        });
+      }
+      if (err.path !== undefined && err.path !== null) {
+        if (!Array.isArray(err.path)) { pm.expect.fail("errors[" + errIndex + "].path must be a list of path segments (GraphQL spec 7.1.2)"); return; }
+        err.path.forEach(function (segment, segIndex) { if (typeof segment !== "string" && !Number.isInteger(segment)) pm.expect.fail("errors[" + errIndex + "].path[" + segIndex + "] must be a string field name or an integer list index (GraphQL spec 7.1.2)"); });
+        if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) pm.expect.fail("errors[" + errIndex + "] carries a path (a field error), so the response must contain a data entry (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] !== "string") pm.expect.fail("errors[" + errIndex + "].path must begin with a response field name, not a list index (GraphQL spec 7.1.2)");
+        if (err.path.length > 0 && typeof err.path[0] === "string" && err.path[0] !== "lineStatusChanged") pm.expect.fail("errors[" + errIndex + "].path names root response key " + JSON.stringify(err.path[0]) + " but the request selected only lineStatusChanged (GraphQL spec 7.1.2)");
+        var seenErrorPathKey = JSON.stringify(err.path);
+        if (seenErrorPaths[seenErrorPathKey]) pm.expect.fail("errors must contain at most one entry per unique response path (GraphQL spec 7.1.2); duplicate path: " + seenErrorPathKey);
+        seenErrorPaths[seenErrorPathKey] = true;
+      }
+      if (err.extensions !== undefined && err.extensions !== null && (typeof err.extensions !== "object" || Array.isArray(err.extensions))) pm.expect.fail("errors[" + errIndex + "].extensions must be a map (GraphQL spec 7.1.2)");
+    });
+    var hasData = gqlBody.data !== undefined && gqlBody.data !== null;
+    if (!hasData && errors.length > 0) { pm.expect.fail("GraphQL request returned errors and no data: " + JSON.stringify(errors)); }
+});
+pm.test("[subscription lineStatusChanged] data.lineStatusChanged is present", function () {
+    if (gqlLegacyUntrusted) return;
+    pm.expect(gqlBody.data, "response has no data object").to.exist;
+    pm.expect(gqlBody.data, "data is missing field 'lineStatusChanged'").to.have.property("lineStatusChanged");
+    if (gqlBody.data && typeof gqlBody.data === "object" && !Array.isArray(gqlBody.data)) {
+        var gqlDataKeys = Object.keys(gqlBody.data);
+        if (gqlDataKeys.length !== 1 || gqlDataKeys[0] !== "lineStatusChanged") pm.expect.fail("the data map must contain exactly the single requested root field 'lineStatusChanged' (GraphQL spec 7.1); got keys: " + gqlDataKeys.join(", "));
+    }
+    pm.expect(gqlBody.data["lineStatusChanged"], "lineStatusChanged is declared non-null but was null").to.not.be.null;
+});
+pm.test("[subscription lineStatusChanged] non-null field errors propagate per the spec", function () {
+    if (gqlLegacyUntrusted) return;
+    if (!Object.prototype.hasOwnProperty.call(gqlBody, "data")) return;
+    var data = gqlBody.data;
+    var errors = Array.isArray(gqlBody.errors) ? gqlBody.errors : [];
+    if (data !== null && data && data["lineStatusChanged"] === null) pm.expect.fail("data.lineStatusChanged is declared non-null; a field error must propagate the null to the enclosing data map, not leave an interior null (GraphQL spec 6.4.4)");
+    if (data === null && errors.length === 0) pm.expect.fail("data is null but the errors list is empty; null propagation from a non-null field must be accompanied by a field error (GraphQL spec 6.4.4/7.1.2)");
+});
+pm.test("[subscription lineStatusChanged] data.lineStatusChanged matches schema return type", function () {
+    if (gqlLegacyUntrusted) return;
+    var value = gqlBody.data && gqlBody.data["lineStatusChanged"];
+    if (value === undefined || value === null) return;
+    pm.expect(value, "subscription.lineStatusChanged: expected Line object").to.be.an("object");
+    (function () {
+      var gqlActualKeys = Object.keys(value).slice().sort();
+      var gqlExpectedKeys = ["activatedAt","id","msisdn","status"];
+      if (JSON.stringify(gqlActualKeys) !== JSON.stringify(gqlExpectedKeys)) pm.expect.fail("subscription.lineStatusChanged (Line): response object must contain exactly the selected fields" + " [" + gqlExpectedKeys.join(", ") + "]; got keys: " + gqlActualKeys.join(", "));
+      var gqlOrderedExpected = ["activatedAt","id","msisdn","status"];
+      var gqlActualOrder = Object.keys(value);
+      if (JSON.stringify(gqlActualOrder) === JSON.stringify(gqlOrderedExpected.slice().sort()) && JSON.stringify(gqlActualOrder) !== JSON.stringify(gqlOrderedExpected)) console.warn("subscription.lineStatusChanged (Line): response field order should follow the selection set order (GraphQL spec 7.1, SHOULD)" + " [expected " + gqlOrderedExpected.join(", ") + "; got " + gqlActualOrder.join(", ") + "]");
+    })();
+    pm.expect(value, "Line is missing non-null field 'id'").to.have.property("id");
+    pm.expect(value["id"], "Line.id is declared non-null but was null").to.not.be.null;
+    if (value["id"] !== undefined && value["id"] !== null) {
+        pm.expect(value["id"], "subscription.lineStatusChanged.id: expected ID scalar (serialized as a string)").to.be.a("string");
+    }
+    pm.expect(value, "Line is missing non-null field 'msisdn'").to.have.property("msisdn");
+    pm.expect(value["msisdn"], "Line.msisdn is declared non-null but was null").to.not.be.null;
+    if (value["msisdn"] !== undefined && value["msisdn"] !== null) {
+        pm.expect(value["msisdn"], "subscription.lineStatusChanged.msisdn: expected String scalar (serialized as a string)").to.be.a("string");
+    }
+    pm.expect(value, "Line is missing non-null field 'status'").to.have.property("status");
+    pm.expect(value["status"], "Line.status is declared non-null but was null").to.not.be.null;
+    if (value["status"] !== undefined && value["status"] !== null) {
+        pm.expect(value["status"], "subscription.lineStatusChanged.status: expected enum LineStatus as string").to.be.a("string");
+        pm.expect(value["status"], "subscription.lineStatusChanged.status: value is not a member of enum LineStatus").to.be.oneOf(["ACTIVE","SUSPENDED","PORTING"]);
+    }
+});
+pm.test("[subscription lineStatusChanged] required variables are supplied", function () {
+    if (gqlRequestPayloadUnavailable) return;
+    if (gqlRequestPayloadError) pm.expect.fail(gqlRequestPayloadError);
+    var vars = gqlRequestVariables;
+    var required = ["subscriberId"];
+    required.forEach(function (name) {
+        pm.expect(vars, "required GraphQL variable '" + name + "' was not supplied in the request").to.have.property(name);
+    });
+});",
+    "id": "subscription.lineStatusChanged",
+  },
+  {
+    "exec": "var gqlBody = (function () { try { return pm.response.json() || {}; } catch (e) { return {}; } })();
+var gqlExpected = JSON.parse("{\\"roots\\":{\\"query\\":\\"Query\\",\\"mutation\\":\\"Mutation\\",\\"subscription\\":\\"Subscription\\"},\\"kinds\\":{\\"DateTime\\":\\"scalar\\",\\"LineStatus\\":\\"enum\\",\\"Plan\\":\\"object\\",\\"ID\\":\\"scalar\\",\\"String\\":\\"scalar\\",\\"Int\\":\\"scalar\\",\\"Line\\":\\"object\\",\\"Subscriber\\":\\"object\\",\\"ProvisionLineInput\\":\\"input\\",\\"Query\\":\\"object\\",\\"Mutation\\":\\"object\\",\\"Subscription\\":\\"object\\",\\"Boolean\\":\\"scalar\\"},\\"fields\\":{\\"Plan\\":[\\"dataCapGb\\",\\"id\\",\\"monthlyPriceCents\\",\\"name\\"],\\"Line\\":[\\"activatedAt\\",\\"id\\",\\"msisdn\\",\\"plan\\",\\"status\\"],\\"Subscriber\\":[\\"displayName\\",\\"email\\",\\"id\\",\\"lines\\"],\\"Query\\":[\\"lineByMsisdn\\",\\"plans\\",\\"subscriber\\",\\"subscribers\\"],\\"Mutation\\":[\\"provisionLine\\",\\"suspendLine\\"],\\"Subscription\\":[\\"lineStatusChanged\\"]},\\"fieldTypeSignatures\\":{\\"Plan\\":{\\"dataCapGb\\":\\"Int\\",\\"id\\":\\"ID!\\",\\"monthlyPriceCents\\":\\"Int!\\",\\"name\\":\\"String!\\"},\\"Line\\":{\\"activatedAt\\":\\"DateTime\\",\\"id\\":\\"ID!\\",\\"msisdn\\":\\"String!\\",\\"plan\\":\\"Plan!\\",\\"status\\":\\"LineStatus!\\"},\\"Subscriber\\":{\\"displayName\\":\\"String!\\",\\"email\\":\\"String\\",\\"id\\":\\"ID!\\",\\"lines\\":\\"[Line!]!\\"},\\"Query\\":{\\"lineByMsisdn\\":\\"Line\\",\\"plans\\":\\"[Plan!]!\\",\\"subscriber\\":\\"Subscriber\\",\\"subscribers\\":\\"[Subscriber!]!\\"},\\"Mutation\\":{\\"provisionLine\\":\\"Line!\\",\\"suspendLine\\":\\"Line!\\"},\\"Subscription\\":{\\"lineStatusChanged\\":\\"Line!\\"}},\\"enums\\":{\\"LineStatus\\":[\\"ACTIVE\\",\\"SUSPENDED\\",\\"PORTING\\"]},\\"possibleTypes\\":{},\\"deprecatedFields\\":{},\\"deprecatedEnumValues\\":{}}");
+var gqlBuiltInScalars = ["String","Int","Float","Boolean","ID"];
+pm.test('[probe] deployed schema matches the schema of record (GraphQL spec section 4: introspection)', function () {
+    var live = gqlBody.data && gqlBody.data.__schema;
+    if (!live) return;
+    var drift = function (message) { pm.expect.fail("schema drift: " + message); };
+    var kindMap = { SCALAR: "scalar", OBJECT: "object", INTERFACE: "interface", UNION: "union", ENUM: "enum", INPUT_OBJECT: "input" };
+    var renderLiveType = function (node) {
+      if (!node || typeof node !== "object") return "";
+      if (node.kind === "NON_NULL") return renderLiveType(node.ofType) + "!";
+      if (node.kind === "LIST") return "[" + renderLiveType(node.ofType) + "]";
+      return typeof node.name === "string" ? node.name : "";
+    };
+    ["query", "mutation", "subscription"].forEach(function (rootKind) {
+      var expectedRoot = gqlExpected.roots[rootKind];
+      var liveRoot = live[rootKind + "Type"] && live[rootKind + "Type"].name;
+      if (expectedRoot && liveRoot !== expectedRoot) drift("the " + rootKind + " root type is " + JSON.stringify(liveRoot) + " but the schema of record declares " + JSON.stringify(expectedRoot));
+      if (!expectedRoot && liveRoot) drift("the deployed schema declares a " + rootKind + " root type (" + liveRoot + ") the schema of record does not");
+    });
+    var liveTypes = {};
+    (live.types || []).forEach(function (t) { if (t && t.name && t.name.indexOf("__") !== 0) liveTypes[t.name] = t; });
+    Object.keys(gqlExpected.kinds).forEach(function (name) {
+      if (gqlBuiltInScalars.indexOf(name) !== -1) return;
+      var liveType = liveTypes[name];
+      if (!liveType) { drift("type " + name + " is missing from the deployed schema"); return; }
+      var liveKind = kindMap[String(liveType.kind)] || String(liveType.kind).toLowerCase();
+      if (liveKind !== gqlExpected.kinds[name]) drift("type " + name + " is a " + liveKind + " on the server but a " + gqlExpected.kinds[name] + " in the schema of record");
+    });
+    if (Object.keys(gqlExpected.kinds).length > 0) {
+      Object.keys(liveTypes).forEach(function (name) {
+        if (gqlBuiltInScalars.indexOf(name) !== -1) return;
+        if (!Object.prototype.hasOwnProperty.call(gqlExpected.kinds, name)) drift("the deployed schema declares type " + name + " which is absent from the schema of record");
+      });
+    }
+    Object.keys(gqlExpected.fields).forEach(function (name) {
+      var liveType = liveTypes[name];
+      if (!liveType || !Array.isArray(liveType.fields)) return;
+      var liveFieldNames = liveType.fields.map(function (f) { return f && f.name; }).sort();
+      if (JSON.stringify(liveFieldNames) !== JSON.stringify(gqlExpected.fields[name])) drift("type " + name + " fields [" + liveFieldNames.join(", ") + "] do not match the schema of record [" + gqlExpected.fields[name].join(", ") + "]");
+      var expectedFieldTypes = gqlExpected.fieldTypeSignatures[name] || {};
+      Object.keys(expectedFieldTypes).forEach(function (fieldName) {
+        var liveField = liveType.fields.find(function (f) { return f && f.name === fieldName; });
+        if (!liveField) return;
+        var liveSignature = renderLiveType(liveField.type);
+        if (liveSignature !== expectedFieldTypes[fieldName]) drift("type " + name + " field " + fieldName + " has live type " + liveSignature + " but the schema of record declares " + expectedFieldTypes[fieldName]);
+      });
+      var liveDeprecated = liveType.fields.filter(function (f) { return f && f.isDeprecated === true; }).map(function (f) { return f.name; }).sort();
+      var expectedDeprecated = gqlExpected.deprecatedFields[name] || [];
+      if (JSON.stringify(liveDeprecated) !== JSON.stringify(expectedDeprecated)) drift("type " + name + " deprecated fields [" + liveDeprecated.join(", ") + "] do not match the schema of record [" + expectedDeprecated.join(", ") + "] (@deprecated drift; GraphQL spec 4.2.3)");
+    });
+    Object.keys(gqlExpected.enums).forEach(function (name) {
+      var liveType = liveTypes[name];
+      if (!liveType) return;
+      var liveValues = Array.isArray(liveType.enumValues) ? liveType.enumValues.map(function (v) { return v && v.name; }).sort() : [];
+      var expectedValues = gqlExpected.enums[name].slice().sort();
+      if (JSON.stringify(liveValues) !== JSON.stringify(expectedValues)) drift("enum " + name + " values [" + liveValues.join(", ") + "] do not match the schema of record [" + expectedValues.join(", ") + "]");
+      var liveDeprecatedValues = Array.isArray(liveType.enumValues) ? liveType.enumValues.filter(function (v) { return v && v.isDeprecated === true; }).map(function (v) { return v.name; }).sort() : [];
+      var expectedDeprecatedValues = gqlExpected.deprecatedEnumValues[name] || [];
+      if (JSON.stringify(liveDeprecatedValues) !== JSON.stringify(expectedDeprecatedValues)) drift("enum " + name + " deprecated values [" + liveDeprecatedValues.join(", ") + "] do not match the schema of record [" + expectedDeprecatedValues.join(", ") + "] (@deprecated drift; GraphQL spec 4.2.3)");
+    });
+    Object.keys(gqlExpected.possibleTypes || {}).forEach(function (name) {
+      var liveType = liveTypes[name];
+      if (!liveType) return;
+      var livePossibleTypes = Array.isArray(liveType.possibleTypes) ? liveType.possibleTypes.map(function (t) { return t && t.name; }).sort() : [];
+      var expectedPossibleTypes = (gqlExpected.possibleTypes[name] || []).slice().sort();
+      if (JSON.stringify(livePossibleTypes) !== JSON.stringify(expectedPossibleTypes)) drift("type " + name + " possibleTypes [" + livePossibleTypes.join(", ") + "] do not match the schema of record [" + expectedPossibleTypes.join(", ") + "]");
+    });
+});",
+    "id": "__gql_probe_introspection_drift",
+  },
+  {
+    "exec": "var gqlBody = (function () { try { return pm.response.json() || {}; } catch (e) { return {}; } })();
+pm.test('[probe] document validation failures follow request-error status rules (GraphQL-over-HTTP 6.4.2)', function () {
+    var code = pm.response.code;
+    var contentType = ((pm.response.headers && pm.response.headers.get && pm.response.headers.get("Content-Type")) || "").toLowerCase();
+    var mediaType = contentType.split(";")[0].trim();
+    if (code >= 500) { pm.expect.fail("a document validation failure is a client error (422 or 400 recommended), not HTTP " + code + " (GraphQL-over-HTTP 6.4.2)"); return; }
+    if (mediaType === "application/graphql-response+json") {
+      if (code >= 200 && code < 300) pm.expect.fail("under application/graphql-response+json a validation failure produces a request error with no data entry and must not use a 2xx status (422 or 400 recommended; GraphQL-over-HTTP 6.4.2)");
+      return;
+    }
+    if (code >= 200 && code < 300) {
+      if (gqlBody.data !== undefined && gqlBody.data !== null) { pm.expect.fail("the server executed a document that fails validation; validation errors must abort execution (GraphQL spec 5 / 6.1)"); return; }
+      if (!Array.isArray(gqlBody.errors) || gqlBody.errors.length === 0) pm.expect.fail("a 2xx legacy application/json response to an invalid document must carry a non-empty errors list (GraphQL-over-HTTP 6.4.1)");
+    }
+});",
+    "id": "__gql_probe_invalid_document",
+  },
+  {
+    "exec": "pm.test('[probe] malformed JSON request bodies are rejected as a client error (GraphQL-over-HTTP 6.4)', function () {
+    var code = pm.response.code;
+    if (code >= 200 && code < 300) { pm.expect.fail("the server answered " + code + " to a syntactically invalid JSON body; a JSON parse failure is a request error (400 recommended; GraphQL-over-HTTP 6.4)"); return; }
+    if (code >= 500) pm.expect.fail("a malformed JSON body is a client error (400 recommended), not HTTP " + code + " (GraphQL-over-HTTP 6.4)");
+});",
+    "id": "__gql_probe_malformed_json",
+  },
+  {
+    "exec": "var gqlBody = (function () { try { return pm.response.json() || {}; } catch (e) { return {}; } })();
+pm.test('[probe] GET requests must not execute mutations (GraphQL-over-HTTP section 4.4)', function () {
+    var code = pm.response.code;
+    if (code < 200 || code >= 300) return;
+    if (gqlBody.data !== undefined && gqlBody.data !== null) { pm.expect.fail("the server executed a mutation received via HTTP GET; GraphQL-over-HTTP forbids executing mutations over GET (respond 405 or a request error)"); return; }
+    if (!Array.isArray(gqlBody.errors) || gqlBody.errors.length === 0) pm.expect.fail("a 2xx response to a GET-transported mutation must carry a request error refusing execution (GraphQL-over-HTTP section 4.4)");
+});",
+    "id": "__gql_probe_get_mutation",
+  },
+]
+`;

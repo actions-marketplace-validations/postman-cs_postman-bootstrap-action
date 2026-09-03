@@ -2,6 +2,8 @@
 
 Dynamic contract tests turn the generated `[Contract]` Postman collection into executable checks derived from the resolved OpenAPI document. The goal is to catch drift between generated requests, live responses, and the OpenAPI contract before the collection becomes the durable tracked contract collection.
 
+This page documents the runtime layer: the `pm.test()` scripts that execute against live responses on every CI collection run. The bootstrap-time static document lints are a separate, warning-only layer built from the same contract index; the split, and every `CONTRACT_*` code's layer and effect, are documented in [Contract Enforcement Layers](contract-enforcement-layers.md) and [Contract Error Codes](contract-error-codes.md).
+
 ## Pipeline
 
 1. **Fetch and parse the OpenAPI document**
@@ -12,15 +14,16 @@ Dynamic contract tests turn the generated `[Contract]` Postman collection into e
 
 2. **Validate and normalize the bundled spec**
    - The bundled OpenAPI document is validated with external and file resolution disabled.
-   - External refs are bundled, then operation summaries are normalized before Spec Hub upload.
+   - External refs are bundled, then operation summaries are normalized. This bundled compatibility document is the single input for validation, contract indexing, and local collection conversion.
    - The loader builds a contract index from `paths` operations, responses, request requirements, response headers, schema content, server/path candidates, and warning conditions.
 
 3. **Upload or update the Spec Hub spec**
-   - Fresh runs upload the canonical bundled spec.
-   - Reruns with `spec-id` update the existing spec with the same canonical bundled document used for validation and contract indexing, after capturing the previous content hash for rollback.
+   - Fresh runs normally upload the canonical bundled spec.
+   - In `preserve-oas30-type-null` mode only, Spec Hub receives the original source bytes as its representation while the bundled compatibility document still drives validation, indexing, and local conversion.
+   - Reruns with `spec-id` capture the previous content hash for rollback before updating the selected upload representation.
 
 4. **Generate baseline, smoke, and contract collections**
-   - Collection generation uses the uploaded Spec Hub UID.
+    - Local OpenAPI conversion builds role payloads; collections are imported or deep-updated against the uploaded Spec Hub UID via linking.
    - `collection-sync-mode: refresh` generates temporary collections, then refreshes existing tracked collections in place when IDs are available.
    - The contract collection is instrumented before an existing tracked contract collection is overwritten.
 
@@ -60,9 +63,9 @@ Generated Postman test scripts validate response behavior for the matched OpenAP
   - Fails when a response header uses unsupported OpenAPI `content`.
 
 - **Response body presence**
-  - Requires empty bodies for `204`, `205`, `304`, and `HEAD`.
+  - Requires zero carried bytes for informational `1xx`, `204`, `205`, `304`, and `HEAD` responses, even when the selected exact/range/default declaration claims content.
   - Requires a non-empty body when the selected OpenAPI response defines response content.
-  - Requires an empty body when the selected OpenAPI response defines no response content.
+  - Treats omitted `content` and `content: {}` as unknown: neither empty nor non-empty is asserted. `CONTRACT_RESPONSE_BODY_UNDOCUMENTED` exposes the missing coverage instead of turning missing documentation into an empty-body contract.
 
 - **Response `Content-Type`**
   - Matches the live `Content-Type` against the OpenAPI response media types.
@@ -74,6 +77,7 @@ Generated Postman test scripts validate response behavior for the matched OpenAP
   - Validates JSON responses with `pm.response.json()`.
   - Asserts JSON Schema `format` values that schemasafe supports (`date-time`, `date`, `time`, `duration`, `email`, `hostname`, `ipv4`, `ipv6`, `uri`, `uri-reference`, `uri-template`, `uuid`, `json-pointer`, `relative-json-pointer`, `regex`); other formats are stripped as annotations, and `format: int32` integers gain numeric range bounds.
   - Runs schema validation for non-JSON media only when the schema is a string type; non-JSON media with object schemas skip runtime schema validation with a `CONTRACT_NONJSON_SCHEMA_NOT_VALIDATED` warning while Content-Type and body-presence checks still apply.
+  - A media entry without `schema` still enforces body presence and Content-Type, but skips shape validation with `CONTRACT_RESPONSE_SCHEMA_UNDOCUMENTED`.
 
 - **Security credential presence**
   - When the operation has enforceable security requirements, checks the sent request for matching credentials: API key header/query/cookie names, scheme-token Authorization prefixes for every registered HTTP scheme (RFC 7235 credentials open with the scheme token, so `Basic `, `Bearer `, `Digest `, and any other named scheme check case-insensitively by prefix), and `Authorization` presence or an `access_token` query parameter for OAuth2/OpenID Connect.
@@ -88,6 +92,7 @@ Generated Postman test scripts validate response behavior for the matched OpenAP
   - Validates concrete scalar query/header parameter values against their OpenAPI schemas at runtime, coercing numeric and boolean strings to the declared type.
   - Covers default-serialization scalar parameters plus single-JSON-media `content` parameters (parsed and schema-validated at runtime).
   - Decodes and validates array-of-scalar query parameters across the decodable styles: exploded `form` arrays are gathered from repeated query keys, and non-exploded `form`, `spaceDelimited`, and `pipeDelimited` arrays are split on their declared delimiter; each item is coerced to the declared item type and the decoded array is validated against the full array schema. Array-of-scalar header parameters with default `simple` serialization are split on commas the same way.
+  - Decodes and validates `deepObject` query objects of scalar properties (reassembled from `name[prop]=value` pairs) and `label`/`matrix` path scalars (the style prefix is stripped before validation).
   - Parameters declaring `allowReserved`, an unvalidatable `content` shape, or a style/explode combination the runtime cannot decode carry `CONTRACT_PARAM_SERIALIZATION_NOT_VALIDATED`; object parameter schemas are skipped because their serialized form is not decodable.
   - Placeholder values such as `<integer>` or `{{variable}}` are skipped; absent required parameters fail; a present-but-empty scalar value is validated as the empty string, and an empty delimited array value decodes to the empty array, where `minItems` can fail it. Decoded query items are percent-decoded before validation; `allowEmptyValue` skips empty scalar and empty array values alike.
   - Header parameters named `Accept`, `Content-Type`, or `Authorization` are ignored everywhere, as the OAS Parameter Object requires.
@@ -98,10 +103,12 @@ Generated Postman test scripts validate response behavior for the matched OpenAP
   - Validates concrete, parseable JSON request bodies against a request-side packed schema where `readOnly` properties are stripped and `writeOnly` properties are kept, the mirror of response packing.
   - Bodies containing placeholder tokens such as `"<string>"` or `{{variables}}` are skipped; a non-placeholder body that fails to parse as JSON fails the test.
   - Request schemas that cannot be packed warn with `CONTRACT_REQUEST_SCHEMA_NOT_VALIDATED`.
+  - Request-body media entries that declare no schema warn with `CONTRACT_REQUEST_SCHEMA_UNDOCUMENTED`; no payload validator is invented.
 
 - **Content-Length consistency**
   - Requires `Content-Length`, when present, to be a non-negative integer.
-  - Requires `Content-Length: 0` when the selected response defines no body, except for `HEAD` requests, `304` responses where a representation length is legitimate, and responses carrying `Content-Encoding` where the encoded length differs from the decoded body.
+  - Compares Content-Length with actual UTF-8 response bytes when Content-Encoding and Transfer-Encoding are absent.
+  - Never infers `Content-Length: 0` from undocumented OpenAPI content. Protocol-bodyless responses still require zero carried bytes, while `HEAD` and `304` retain their legal representation-length handling.
 
 - **Static request shape before upload**
   - Confirms generated requests include required non-security query parameters.
@@ -122,7 +129,7 @@ Supported:
 - Response schemas and header schemas backed by compatible JSON Schema dialects.
 - OpenAPI 3.0 `nullable`.
 - OpenAPI 3.1 `$ref` siblings, modeled as an `allOf` wrapper.
-- `writeOnly` response properties are removed from generated response validators.
+- `writeOnly` response properties are removed from generated response validators, and a dedicated runtime assertion additionally fails when a top-level `writeOnly` property (write-only across every response content-type schema and its `allOf`/`anyOf`/`oneOf` members) actually appears in the JSON response body.
 
 Fail-closed or warning behavior:
 
@@ -137,7 +144,7 @@ Fail-closed or warning behavior:
 - Security requirements are warned as not runtime-proven beyond credential presence.
 - Required cookie parameters are warned as not includable in generated requests; the runtime presence assertion fails until the cookie is supplied at send time.
 - Deprecated operations are warned with `CONTRACT_OPERATION_DEPRECATED`.
-- Response links are warned with `CONTRACT_LINKS_NOT_VALIDATED`.
+- Response link expressions of the form `$response.body#/...` and `$response.header....` are evaluated at runtime against the response the link is declared on; when the target operation input has a JSON-schema-compatible parameter or request body schema, the resolved value is validated against that target schema. A `$response.header....` expression additionally fails when the response carries more than one header field of that name, because the runtime expression cannot resolve to a single value; links with no evaluable expression are warned with `CONTRACT_LINKS_NOT_VALIDATED`, mixed links with `CONTRACT_LINKS_PARTIALLY_VALIDATED`, and links that omit required target inputs with `CONTRACT_LINK_REQUIRED_INPUT_MISSING`.
 - Parameters with non-default `style`, `explode`, or `allowReserved` are warned with `CONTRACT_PARAM_SERIALIZATION_NOT_VALIDATED`. Parameters declared through `content` with a single JSON media type carry literal JSON values, so they are parsed and validated against their schema at runtime (placeholder values skip; unparseable values fail); other `content` shapes warn.
 - Query parameters with `allowEmptyValue: true` skip value validation for empty sent values.
 - Parameter schemas that fail to pack are warned with `CONTRACT_SCHEMA_NOT_COMPILED`; object parameter schemas and undecodable array forms (tuple schemas, `$ref` or non-scalar items) are a documented skip.
@@ -178,12 +185,13 @@ Default resource limits:
 
 Generated scripts are scanned before upload:
 
-- `pm.response.to.have.jsonSchema` is forbidden so validation is not delegated to Postman's bundled schema engine.
+- `pm.response.to.have.jsonSchema` is forbidden so validation is not delegated to the bundled schema engine.
 - `eval` is forbidden.
 - `new Function` is forbidden.
 - Scripts above 256 KiB emit a warning.
 - Scripts above 900 KiB fail.
-- Instrumented collection updates above 4 MiB fail.
+- Instrumented collection updates above 4 MiB fail for callers that keep the default update guard.
+- Local OpenAPI whole-import generation opts out of that update guard via an explicit internal no-limit sentinel (`maxCollectionUpdateBytes: false`). Official Postman docs do not document an exact whole-import byte ceiling, so local role instrumentation does not invent one.
 
 ## What dynamic contract tests do not prove
 
@@ -212,7 +220,7 @@ Common failure categories:
 | Ref/resource limits | `CONTRACT_REF_LIMIT_EXCEEDED`, `CONTRACT_REF_DEPTH_EXCEEDED`, `CONTRACT_REF_SIZE_EXCEEDED` |
 | OpenAPI loading | `CONTRACT_SPEC_PARSE_FAILED`, `CONTRACT_SPEC_VALIDATION_FAILED`, `CONTRACT_UNSUPPORTED_OPENAPI_VERSION` |
 | Contract indexing | `CONTRACT_OPERATION_NO_RESPONSES`, `CONTRACT_NO_ELIGIBLE_OPERATIONS`, `CONTRACT_DUPLICATE_OPERATION_MATCH` |
-| Indexing warnings | `CONTRACT_SECURITY_NOT_VALIDATED`, `CONTRACT_COOKIE_PARAM_NOT_VALIDATED`, `CONTRACT_OPERATION_DEPRECATED`, `CONTRACT_LINKS_NOT_VALIDATED`, `CONTRACT_PARAM_SERIALIZATION_NOT_VALIDATED`, `CONTRACT_NONJSON_SCHEMA_NOT_VALIDATED` |
+| Indexing warnings | `CONTRACT_SECURITY_NOT_VALIDATED`, `CONTRACT_COOKIE_PARAM_NOT_VALIDATED`, `CONTRACT_OPERATION_DEPRECATED`, `CONTRACT_LINKS_NOT_VALIDATED`, `CONTRACT_LINKS_PARTIALLY_VALIDATED`, `CONTRACT_UNKNOWN_HTTP_AUTH_SCHEME`, `CONTRACT_CREDENTIALS_IN_QUERY`, `CONTRACT_SECURITY_SCHEME_URL`, `CONTRACT_OAUTH2_UNDECLARED_SCOPE`, `CONTRACT_SECURITY_RESPONSES_INCOMPLETE`, `CONTRACT_UNSECURED_AUTH_RESPONSES`, `CONTRACT_INVALID_STATUS_CODE`, `CONTRACT_BODYLESS_STATUS_WITH_CONTENT`, `CONTRACT_RESPONSE_BODY_UNDOCUMENTED`, `CONTRACT_RESPONSE_SCHEMA_UNDOCUMENTED`, `CONTRACT_REQUEST_SCHEMA_UNDOCUMENTED`, `CONTRACT_METHOD_BODY_SEMANTICS`, `CONTRACT_PARAM_SERIALIZATION_NOT_VALIDATED`, `CONTRACT_NONJSON_SCHEMA_NOT_VALIDATED` |
 | Instrumentation warnings | `CONTRACT_REQUEST_BODY_INCOMPLETE`, `CONTRACT_READONLY_PROPERTY_IN_REQUEST`, `CONTRACT_UNDOCUMENTED_QUERY_PARAM`, `CONTRACT_REQUEST_SCHEMA_NOT_VALIDATED` |
 | Request matching | `CONTRACT_DUPLICATE_OPERATION_REQUEST`, `CONTRACT_OPERATION_COVERAGE_FAILED`, `CONTRACT_STATIC_REQUEST_CHECK_FAILED` |
 | Script safety | `CONTRACT_FORBIDDEN_SCRIPT_CONSTRUCT`, `CONTRACT_SCRIPT_SIZE_EXCEEDED`, `CONTRACT_COLLECTION_SIZE_EXCEEDED` |
@@ -220,9 +228,9 @@ Common failure categories:
 
 For existing spec updates, the action captures the previous normalized spec content and SHA-256 before mutation. If a later required step fails after the update, the action attempts to restore the previous Spec Hub content. If that restore fails, `CONTRACT_SPEC_ROLLBACK_FAILED` includes the previous content SHA-256 for manual restoration.
 
-Refresh mode also tracks temporary generated collections. If refresh fails after temporary collection generation, the action attempts to delete those temporary collections.
+Refresh mode tracks run-owned fresh imports from local conversion. If link or tags fail after a fresh import, the action deletes those journaled collections and restores local artifact trees; deep-updated existing IDs are never deleted.
 
-Optional workspace enrichment steps such as governance assignment warn and continue; required spec, lint, collection generation, instrumentation, tagging, linking, and sync failures stop the bootstrap path.
+Optional workspace enrichment steps such as governance assignment warn and continue; required spec, lint, local conversion/import/deep-update, tagging, and linking failures stop the bootstrap path.
 
 ## Source map
 
