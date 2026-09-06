@@ -26,7 +26,7 @@ jobs:
     outputs:
       updated: ${{ steps.rebind.outputs.updated }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
@@ -82,7 +82,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           # Full history so commitlint can lint the PR commit range.
           fetch-depth: 0
@@ -215,7 +215,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v7
@@ -244,7 +244,7 @@ jobs:
     if: ${{ always() && (needs.normalize-receipt.result == 'success' || needs.normalize-receipt.result == 'skipped') && needs.normalize-receipt.outputs.updated != 'true' }}
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           # Receipt validation and integration tests require source ancestry.
           fetch-depth: 0
